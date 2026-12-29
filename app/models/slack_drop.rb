@@ -1,9 +1,25 @@
 # frozen_string_literal: true
 
-# Coins Cecil posts in the drops channel with a claim button; the first eligible person to press it is paid.
+# A prize Cecil posts in the drops channel with a claim button. The first eligible person to press it wins,
+# or the first to solve the drop's game if it has one. Bait drops look like coins and pay nothing.
 class SlackDrop < ApplicationRecord
   COINS = 2
+  SHELLS = (10..20)
   CLAIM_ACTION = "claim_drop"
+  # Game buttons add a suffix, because Slack needs every action_id in a view to be different.
+  PLAY_ACTION = "play_drop"
+  # Percentages for message drops while the slack_drop_games flag is on. Without it, and in huddles, a drop is
+  # always coins without a game.
+  PRIZE_ODDS = { "coins" => 50, "shells" => 25, "bait" => 17, "message_boat" => 7, "gem" => 1 }.freeze
+  FAIRGROUNDS_PRIZES = %w[shells message_boat].freeze
+  # Nil is a plain claim button.
+  GAMES_FOR = {
+    "coins" => [ nil, "coin_flip", "customs", "captcha" ],
+    "shells" => %w[coin_flip customs captcha memory],
+    "message_boat" => %w[captcha memory dig],
+    "gem" => %w[memory dig],
+    "bait" => [ nil ]
+  }.freeze
   TAGLINES = [
     "ooo you wanna click me so bad",
     "free coins (not clickbait)",
@@ -21,7 +37,9 @@ class SlackDrop < ApplicationRecord
     [ 0, 500 ]
   ].freeze
   COIN_LIMIT = 6
+  SHELL_LIMIT = 40
   LIMIT_WINDOW = 7.days
+  GEM_WINDOW = 30.days
   REPEAT_WINDOW = 5.minutes
   # Someone posting to make a drop appear knows when it lands, so one person's burst only counts this far.
   COUNTED_PER_USER_PER_MINUTE = 5
@@ -34,16 +52,23 @@ class SlackDrop < ApplicationRecord
   end
 
   enum :kind, { huddle: 0, messages: 1 }, validate: true
+  enum :prize, { coins: 0, shells: 1, message_boat: 2, gem: 3, bait: 4 }, prefix: true, validate: true
+  enum :game, { coin_flip: 0, customs: 1, captcha: 2, memory: 3, dig: 4 }, prefix: true, validate: { allow_nil: true }
 
   belongs_to :slack_huddle, optional: true
   belongs_to :claimed_by, class_name: "User", optional: true
   has_many :ledger_entries, as: :source, dependent: :restrict_with_error
+  has_many :shell_entries, as: :source, dependent: :restrict_with_error
+  has_many :attempts, class_name: "SlackDropAttempt", dependent: :delete_all
 
   validates :channel_id, presence: true
-  validates :coins, numericality: { only_integer: true, greater_than: 0 }
+  validates :coins, numericality: { only_integer: true, greater_than: 0 }, if: -> { prize_coins? || prize_bait? }
+  validates :shells, numericality: { only_integer: true, greater_than: 0 }, if: :prize_shells?
   validates :slack_huddle, presence: true, if: :huddle?
 
   def self.lines(key) = LINES.fetch(key.to_s)
+
+  def self.message(key, **values) = format(lines(:messages).fetch(key.to_s), **values)
 
   def self.enabled?
     Slack::Client.configured? && channel_id.present? && !Setting.current.rsvp_stage? && !Setting.current.program_over?
@@ -112,11 +137,29 @@ class SlackDrop < ApplicationRecord
       setting.lock!
       next if messages.where("created_at > ?", MESSAGE_DROP_COOLDOWN.ago).exists?
 
-      create!(kind: :messages, channel_id: channel_id, coins: COINS)
+      prize, game = "coins", nil
+      if Flipper.enabled?(:slack_drop_games)
+        prize = roll_prize
+        game = roll_game(prize)
+      end
+      create!(kind: :messages, channel_id: channel_id, prize: prize, game: game,
+              coins: %w[coins bait].include?(prize) ? COINS : 0,
+              shells: prize == "shells" ? rand(SHELLS) : 0)
     end
     SlackDropPostJob.perform_later(drop.id) if drop
     drop
   end
+
+  def self.roll_prize
+    roll = rand(PRIZE_ODDS.values.sum)
+    prize = PRIZE_ODDS.find { |_, odds| (roll -= odds).negative? }.first
+    FAIRGROUNDS_PRIZES.include?(prize) && !fairgrounds_prizes? ? "coins" : prize
+  end
+
+  def self.roll_game(prize) = GAMES_FOR.fetch(prize).sample
+
+  # Anyone can win a drop, so shells and boats wait until both flags are on for everyone.
+  def self.fairgrounds_prizes? = Flipper.enabled?(:fairgrounds) && Flipper.enabled?(:silver_shells)
 
   def self.drop_in_huddle!(huddle)
     create!(kind: :huddle, slack_huddle: huddle, channel_id: huddle.channel_id,
@@ -129,6 +172,21 @@ class SlackDrop < ApplicationRecord
 
   def claimed? = claimed_at.present?
 
+  def won_by?(slack_id) = claimed? && claimed_by&.slack_id == slack_id
+
+  def game_rules = self.class.const_get(game.camelize)
+
+  def prize_label
+    case prize
+    when "shells" then "#{shells} silver shells"
+    when "message_boat" then "a message boat"
+    when "gem" then "a gem"
+    else "#{coins} coins"
+    end
+  end
+
+  def prize_emoji = { "shells" => "🐚", "message_boat" => "⛵", "gem" => "💎" }.fetch(prize, "🪙")
+
   def permalink
     return nil if message_ts.blank?
 
@@ -136,36 +194,65 @@ class SlackDrop < ApplicationRecord
     thread_ts.present? ? "#{url}?thread_ts=#{thread_ts}&cid=#{channel_id}" : url
   end
 
-  # Returns nil when `slack_id` won the drop, otherwise a Refusal to show them.
-  def claim(slack_id)
+  # Why `slack_id` can't win this drop, or nil when they can.
+  def refusal(slack_id, user = User.find_by(slack_id: slack_id))
     return already_claimed if claimed?
-    return expired if created_at < CLAIMABLE_FOR.ago
-    return program_over if Setting.current.program_over?
 
+    closed || refusal_for(user, slack_id) || limit_refusal(user)
+  end
+
+  # Returns nil when `slack_id` won the drop, otherwise a Refusal to show them. A drop with a game is
+  # claimed by SlackDropAttempt#play once the game is solved.
+  def claim(slack_id)
     user = User.find_by(slack_id: slack_id)
-    refusal = refusal_for(user, slack_id)
-    return refusal if refusal
+    refused = refusal(slack_id, user)
+    return refused if refused
 
     transaction do
       # The row lock stops two claims by the same person on different drops from both passing the limit check.
       user.lock!
-      collected = user.ledger_entries.slack_drop.where(created_at: LIMIT_WINDOW.ago..).sum(:coins)
-      return limit_reached if collected + coins > COIN_LIMIT
+      refused = limit_refusal(user)
+      return refused if refused
 
       won = self.class.where(id: id, claimed_at: nil)
                 .update_all(claimed_by_id: user.id, claimed_at: Time.current, updated_at: Time.current) == 1
       return already_claimed unless won
 
-      LedgerEntry.grant!(user: user, kind: :slack_drop, source: self, coins: coins)
+      pay(user)
     end
 
     SlackDropClaimedJob.perform_later(id)
     nil
   end
 
-  def announcement = format(self.class.lines("#{kind}_drop").sample, coins: coins)
+  # Counts one more person who pressed a bait drop. Returns a Refusal once the drop has closed.
+  def take_bait(slack_id)
+    refused = closed
+    return refused if refused
 
-  def congratulation(slack_id) = format(self.class.lines(:claimed).sample, user: "<@#{slack_id}>", coins: coins)
+    attempt = SlackDropAttempt.create_or_find_by!(slack_drop: self, slack_id: slack_id)
+    SlackDropBaitTakenJob.perform_later(id) if attempt.previously_new_record?
+    nil
+  end
+
+  def announcement
+    format(self.class.lines("#{prize_coins? ? kind : prize}_drop").sample, coins: coins, prize: prize_label)
+  end
+
+  def congratulation(slack_id)
+    format(self.class.lines(prize_coins? ? :claimed : :claimed_prize).sample,
+           user: "<@#{slack_id}>", coins: coins, prize: prize_label)
+  end
+
+  # Nil until someone has pressed a bait drop.
+  def bait_count_text
+    return nil unless prize_bait?
+
+    count = attempts.count
+    return nil if count.zero?
+
+    count == 1 ? self.class.message(:fallen_one) : self.class.message(:fallen_many, count: count)
+  end
 
   def blocks(text) = Slack::Blocks.render("slack_drops/open", drop: self, text: text)
 
@@ -177,9 +264,49 @@ class SlackDrop < ApplicationRecord
 
   def expired = Refusal.new(text: "This drop expired after 24 hours. Keep an eye out for the next one!")
 
-  def program_over = Refusal.new(text: "The program has ended. Coin drops can't be claimed anymore.")
+  def program_over = Refusal.new(text: "The program has ended. Drops can't be claimed anymore.")
 
-  def limit_reached
+  def closed
+    return expired if created_at < CLAIMABLE_FOR.ago
+
+    program_over if Setting.current.program_over?
+  end
+
+  # The caller holds the user row lock and has just won the drop.
+  def pay(user)
+    case prize
+    when "coins" then LedgerEntry.grant!(user: user, kind: :slack_drop, source: self, coins: coins)
+    when "gem" then LedgerEntry.grant!(user: user, kind: :slack_drop, source: self, coins: 0, gems: 1)
+    when "shells" then ShellEntry.drop!(self, user)
+    when "message_boat" then user.increment!(:message_boats_owned)
+    else raise ArgumentError, "a #{prize} drop has no prize"
+    end
+  end
+
+  def limit_refusal(user)
+    won = self.class.where(claimed_by: user, prize: prize)
+
+    case prize
+    when "coins"
+      collected = user.ledger_entries.slack_drop.where(created_at: LIMIT_WINDOW.ago..).sum(:coins)
+      coin_limit_reached if collected + coins > COIN_LIMIT
+    when "shells"
+      collected = won.where(claimed_at: LIMIT_WINDOW.ago..).sum(:shells)
+      refuse(:shell_limit, limit: SHELL_LIMIT) if collected + shells > SHELL_LIMIT
+    when "message_boat"
+      if won.exists?(claimed_at: LIMIT_WINDOW.ago..)
+        refuse(:boat_limit)
+      elsif user.message_boats_owned >= MessageBoat::MAX_OWNED
+        refuse(:boats_full, limit: MessageBoat::MAX_OWNED)
+      end
+    when "gem"
+      refuse(:gem_limit) if won.exists?(claimed_at: GEM_WINDOW.ago..)
+    end
+  end
+
+  def refuse(key, **values) = Refusal.new(text: self.class.message(key, **values))
+
+  def coin_limit_reached
     Refusal.new(text: "You've hit the limit of #{COIN_LIMIT} coins from drops in 7 days. " \
                       "Try again once some of those drops are more than 7 days old.")
   end

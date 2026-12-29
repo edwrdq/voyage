@@ -15,7 +15,7 @@ class LedgerComponent < Ui::BaseComponent
     "approval_reversed" => { glyph: "⊘", tone: :red, text: "An approval was reversed" },
     "quality_reversed" => { glyph: "⊘", tone: :red, text: "A quality bonus was reversed" },
     "devlog_reversed" => { glyph: "⊘", tone: :red, text: "A devlog payout was reversed" },
-    "slack_drop" => { glyph: "✚", tone: :gold, text: "Claimed a coin drop in Slack" },
+    "slack_drop" => { glyph: "✚", tone: :gold, text: "Claimed a drop in Slack" },
     "rainbow_pot" => { glyph: "◈", tone: :gold, text: "Found the pot of gold at the end of a rainbow" },
     "weekly_quest" => { glyph: "☼", tone: :gold, text: "Finished a weekly quest" },
     "weekly_quest_reversed" => { glyph: "⊘", tone: :red, text: "A weekly quest payout was reversed" },

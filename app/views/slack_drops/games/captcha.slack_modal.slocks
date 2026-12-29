@@ -1,0 +1,12 @@
+title game::TITLE
+callback SlackDrop::PLAY_ACTION
+private_metadata "#{attempt.id}:#{attempt.round}"
+submit "Submit"
+
+intro = format(copy["intro"], object: game.object(puzzle), island: game.island_name(puzzle))
+section retrying ? "#{copy["retry"]}\n\n#{intro}" : intro
+
+image game.picture_url(puzzle),
+      "#{game.island_name(puzzle)} under a grid of 9 squares, numbered left to right from the top."
+
+input "Squares", checkboxes("squares", (1..9).map { |n| option(n.to_s, n.to_s) }), block_id: "#{attempt.round}_squares"

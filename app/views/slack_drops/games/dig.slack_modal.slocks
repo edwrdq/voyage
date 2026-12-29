@@ -1,0 +1,17 @@
+title game::TITLE
+private_metadata attempt.id
+
+hint = game.hint(puzzle)
+section(if hint then copy[hint]
+        elsif retrying then copy["retry"]
+        else copy["intro"]
+        end)
+context [ mrkdwn_text("⛏️ #{slack_amount(game::DIGS - puzzle["dug"].size, "dig")} left") ]
+
+game::SQUARES.times.each_slice(game::WIDTH) do |row|
+  actions(row.map do |square|
+    button(puzzle["dug"].include?(square) ? "🕳️" : "🟨", "#{SlackDrop::PLAY_ACTION}_#{square}",
+           value: "#{attempt.round}:#{square}",
+           accessibility_label: "Row #{(square / game::WIDTH) + 1}, column #{(square % game::WIDTH) + 1}")
+  end)
+end

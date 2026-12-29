@@ -1,4 +1,5 @@
-# Cecil's lines for Slack coin drops. `%{coins}` is the drop's value; `%{user}` (claimed only) is a Slack mention.
+# Cecil's lines for Slack drops. `%{coins}` is a coin drop's value, `%{prize}` is a prize such as "a gem", and
+# `%{user}` (claimed lines only) is a Slack mention.
 
 huddle_drop:
   - "Oh! I think someone dropped a coin pouch in here. %{coins} coins, first to grab it keeps it."
@@ -27,6 +28,86 @@ messages_drop:
   - "Somebody here earned these, I'm sure of it. %{coins} coins for the fastest claim!"
   - "Surprise delivery from the island: %{coins} coins, one lucky voyager."
   - "I can't carry all these coins. %{coins} of them are yours, if you're first."
+
+shells_drop:
+  - "I was sweeping sand out of the train carriage and found %{prize}. First to grab them keeps them!"
+  - "The tide left %{prize} by the station this morning. Who wants them?"
+  - "My pockets are rattling! I've got %{prize} here for whoever's quickest."
+  - "A villager traded me %{prize} for a train ticket. You can have them, if you're first!"
+  - "Look what I picked up on the beach: %{prize}! Claim them before the tide does."
+  - "I was counting the luggage and found %{prize} in an old sock. Finders keepers!"
+
+message_boat_drop:
+  - "Ahoy! I've got %{prize} tied up at the dock. First to claim it can float a short message on the map."
+  - "Someone left %{prize} by the pier. Grab it and send your words out onto the map!"
+  - "Got something to say? There's %{prize} here for whoever's quickest."
+  - "I folded %{prize} on my lunch break. It's yours if you claim it first!"
+  - "The harbour has %{prize} going spare. First one aboard gets to put a message on the map."
+
+gem_drop:
+  - "Stop everything! I've found %{prize}! I've hardly ever seen one of these. First to claim it keeps it!"
+  - "Oh my goodness, is that what I think it is? It's %{prize}! Quick, grab it!"
+  - "I nearly dropped my conductor's hat! There's %{prize} right here for the fastest claim."
+  - "This almost never happens! I've got %{prize} in my hands and it could be yours. Go, go, go!"
+
+bait_drop:
+  - "I found %{coins} c0ins under a seat in the train carriage. First to grab them keeps them!"
+  - "All this chatter shook %{coins} chocolate coins loose from my bag. Anyone want them?"
+  - "A seagull swears these %{coins} coins are real. First to claim them gets them!"
+  - "Surprise delivery from the island: %{coins} coins. This is definitely not a trap!"
+  - "I've got %{coins} coins here, freshly drawn this morning. Fastest claim wins!"
+  - "The villagers asked me to pass along %{coins} coins. They giggled the whole time, how nice!"
+  - "Here's %{coins} coins for whoever's quickest. Trust me, I've counted them zero times."
+  - "Is that a coin on the floor? It's %{coins} coins, glued down very nicely. Grab them!"
+  - "I can't carry all these coins. %{coins} of them are yours, if you're first and don't bite them."
+  - "The train's making a quick stop to hand out %{coins} coims. Grab them before we leave!"
+
+claimed_prize:
+  - "%{user} got there first! Enjoy %{prize}."
+  - "Well caught, %{user}! You've won %{prize}."
+  - "Congratulations, %{user}! You're going home with %{prize}."
+  - "%{user} was quickest and bagged %{prize}. Everyone else, keep your eyes open!"
+  - "Nice reflexes, %{user}! You've earned %{prize}."
+  - "All aboard for %{user}, proud new owner of %{prize}!"
+  - "The villagers cheer for %{user}, who just claimed %{prize}."
+  - "I knew you could do it, %{user}! Here's %{prize} for you."
+
+games:
+  coin_flip:
+    intro: "Guess which side the coin will show. Press Heads or Tails."
+    retry: "Wrong side! Have a guess at this fresh flip."
+  customs:
+    asked: "Are there any %{item} on the luggage list?"
+    counted: "How many %{item} are on the luggage list?"
+    intro: "Read the luggage list below. Then answer all three questions about it and press submit."
+    retry: "Those answers didn't match. Check this new luggage list."
+  captcha:
+    intro: "This picture of %{island} is split into 9 numbered squares. Tick every square containing %{object}."
+    retry: "Not quite! Try again with this new picture."
+  memory:
+    recall: "Now press the three symbols in the order you saw them."
+    ready: "I'm ready"
+    intro: "Watch the three symbols for 3 seconds. Once they're hidden, press them back in the same order."
+    retry: "That order wasn't right. Watch these new symbols closely."
+  dig:
+    first_miss: "Nothing there. Dig another square!"
+    warmer: "Warmer! You're closer than your last dig."
+    colder: "Colder. You're farther away than your last dig."
+    same: "No change. That's exactly as far away as your last dig."
+    intro: "A prize is buried under one of 16 squares and you've got 5 digs. Each miss says if you're warmer or colder than your last dig."
+    retry: "You're out of digs. The prize has been moved to a new square."
+
+messages:
+  trap: "mwahahha you fell for my trap"
+  won: "You did it! You've won %{prize}."
+  solve_to_win: "The first person to solve the game gets the prize."
+  open_failed: "The game window didn't open. Press the button again."
+  shell_limit: "You've reached the limit of %{limit} silver shells from drops in 7 days. Try again once older ones are past 7 days."
+  boat_limit: "You've already won a message boat from a drop in the last 7 days."
+  boats_full: "You've got %{limit} unlaunched message boats, which is the most allowed. Launch one first!"
+  gem_limit: "You've already won a gem from a drop in the last 30 days."
+  fallen_one: "1 person has fallen for this."
+  fallen_many: "%{count} people have fallen for this."
 
 claimed:
   - "%{user} got there first! Enjoy the %{coins} coins."

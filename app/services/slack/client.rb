@@ -35,7 +35,11 @@ module Slack
 
     def self.configured? = Rails.application.config.slack.token.present?
 
-    def initialize(token: nil, base_url: nil)
+    # Slack shows an error when a button press isn't answered within 3 seconds.
+    INTERACTION_TIMEOUT = 2
+
+    def initialize(token: nil, base_url: nil, timeout: nil)
+      @timeout = timeout
       @token = token || Rails.application.config.slack.token
       raise NotConfigured, "no Slack bot token" if @token.blank?
 
@@ -101,6 +105,18 @@ module Slack
       body[:blocks] = blocks if blocks.present?
 
       call(:post, "chat.update", **body)
+    end
+
+    # Slack's trigger_id works for 3 seconds, so this can't run in a job. Returns the view's id.
+    def open_view(trigger_id:, view:)
+      call(:post, "views.open", trigger_id: trigger_id, view: view).dig("view", "id")
+    end
+
+    # Does nothing when the person has already closed the modal.
+    def update_view(view_id:, view:)
+      call(:post, "views.update", view_id: view_id, view: view)
+    rescue Refused => e
+      raise unless e.code == "not_found"
     end
 
     # The bot must already be in the channel, with channels:write.invites (groups:write.invites for private ones).
@@ -171,7 +187,9 @@ module Slack
     def retry_after(response) = super(response, default: DEFAULT_RETRY_AFTER)
 
     def connection
-      @connection ||= build_json_connection(url: @base_url, token: @token)
+      @connection ||= build_json_connection(url: @base_url, token: @token).tap do |connection|
+        connection.options.timeout = connection.options.open_timeout = @timeout if @timeout
+      end
     end
   end
 end

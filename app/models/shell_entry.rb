@@ -10,7 +10,7 @@ class ShellEntry < ApplicationRecord
   belongs_to :user
   belongs_to :source, polymorphic: true, optional: true
 
-  enum :kind, { arcade_reward: 0, message_boat: 1 }, validate: true
+  enum :kind, { arcade_reward: 0, message_boat: 1, slack_drop: 2 }, validate: true
 
   validates :amount, numericality: { only_integer: true, other_than: 0 }
 
@@ -33,6 +33,12 @@ class ShellEntry < ApplicationRecord
   # The caller holds the user row lock and has checked the balance.
   def self.spend!(user:, amount:)
     create!(user: user, kind: :message_boat, amount: -amount, week: Quests::Weekly.week_of(Time.current))
+  end
+
+  # Outside the weekly and daily caps, which are for games. SlackDrop has its own limit.
+  def self.drop!(drop, user)
+    create!(user: user, kind: :slack_drop, source: drop, amount: drop.shells,
+            week: Quests::Weekly.week_of(Time.current))
   end
 
   def self.earned_this_week(user, at: Time.current)

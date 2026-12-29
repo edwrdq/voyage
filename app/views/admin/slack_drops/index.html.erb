@@ -6,7 +6,7 @@
 <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
   <%= render Ui::StatComponent.new(label: "Drops", value: @total, tone: :sky) %>
   <%= render Ui::StatComponent.new(label: "Claimed", value: @claimed, tone: :green,
-        hint: "#{@total - @claimed} unclaimed") %>
+        hint: "#{@total - @claimed - @bait} unclaimed · #{@bait} bait") %>
   <%= render Ui::StatComponent.new(label: "Coins paid", value: @coins_paid) %>
   <% posters_label = "#{pluralize(@active_posters, "poster")} in #{SlackDrop::ACTIVITY_WINDOW.in_minutes.to_i}m" %>
   <%= render Ui::StatComponent.new(
@@ -36,7 +36,7 @@
                 <th>Posted</th>
                 <th>Drop</th>
                 <th class="whitespace-nowrap">Claimed by</th>
-                <th class="text-right">Coins</th>
+                <th class="text-right">Prize</th>
               </tr>
             </thead>
             <tbody>
@@ -66,11 +66,20 @@
                           after <%= distance_of_time_in_words(drop.created_at, drop.claimed_at, include_seconds: true) %>
                         </span>
                       </span>
+                    <% elsif drop.prize_bait? %>
+                      <%= pluralize(@bait_counts.fetch(drop.id, 0), "person") %> fell for it
                     <% else %>
                       <%= render Ui::BadgeComponent.new("Unclaimed", tone: :neutral) %>
                     <% end %>
                   </td>
-                  <td class="tally sm:text-right font-semibold" data-label="Coins"><%= drop.coins %></td>
+                  <td class="tally sm:text-right font-semibold" data-label="Prize">
+                    <span>
+                      <%= drop.prize_bait? ? "Bait" : drop.prize_label.upcase_first %>
+                      <% if drop.game %>
+                        <span class="block text-xs font-normal text-ink-500"><%= drop.game.humanize %></span>
+                      <% end %>
+                    </span>
+                  </td>
                 </tr>
               <% end %>
             </tbody>

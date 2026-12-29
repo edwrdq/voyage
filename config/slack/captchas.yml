@@ -1,0 +1,90 @@
+# Written by bin/bake-drop-captchas. `answer` lists the squares that have the object in them.
+quicksand-island:
+  object: a tree
+  pictures:
+    - file: quicksand-island-1.jpg
+      answer: [1]
+    - file: quicksand-island-2.jpg
+      answer: [1, 4]
+    - file: quicksand-island-3.jpg
+      answer: [1, 2]
+    - file: quicksand-island-4.jpg
+      answer: [1, 2, 4]
+    - file: quicksand-island-5.jpg
+      answer: [4, 7]
+    - file: quicksand-island-6.jpg
+      answer: [2]
+    - file: quicksand-island-7.jpg
+      answer: [1, 2, 3, 4, 5, 7]
+    - file: quicksand-island-8.jpg
+      answer: [1, 2, 3, 4]
+mount-blair:
+  object: a flag
+  pictures:
+    - file: mount-blair-1.jpg
+      answer: [3]
+    - file: mount-blair-2.jpg
+      answer: [2, 3]
+    - file: mount-blair-3.jpg
+      answer: [1]
+    - file: mount-blair-4.jpg
+      answer: [1, 2]
+    - file: mount-blair-5.jpg
+      answer: [2]
+    - file: mount-blair-6.jpg
+      answer: [2, 3, 5, 6]
+merino-fields:
+  object: a cow
+  pictures:
+    - file: merino-fields-1.jpg
+      answer: [7]
+    - file: merino-fields-2.jpg
+      answer: [7, 8]
+    - file: merino-fields-3.jpg
+      answer: [1, 2]
+    - file: merino-fields-4.jpg
+      answer: [9]
+    - file: merino-fields-5.jpg
+      answer: [1]
+    - file: merino-fields-6.jpg
+      answer: [6, 9]
+    - file: merino-fields-7.jpg
+      answer: [8, 9]
+    - file: merino-fields-8.jpg
+      answer: [4, 7, 8]
+pyrospokes:
+  object: steam
+  pictures:
+    - file: pyrospokes-1.jpg
+      answer: [2, 3]
+    - file: pyrospokes-2.jpg
+      answer: [1, 2, 3]
+    - file: pyrospokes-3.jpg
+      answer: [8, 9]
+    - file: pyrospokes-4.jpg
+      answer: [6]
+    - file: pyrospokes-5.jpg
+      answer: [3]
+    - file: pyrospokes-6.jpg
+      answer: [9]
+    - file: pyrospokes-7.jpg
+      answer: [1, 2, 3, 4, 5, 6]
+ferris-city:
+  object: a building
+  pictures:
+    - file: ferris-city-1.jpg
+      answer: [1, 2, 3]
+    - file: ferris-city-2.jpg
+      answer: [1, 2, 3, 6]
+    - file: ferris-city-3.jpg
+      answer: [1, 2, 4, 5]
+    - file: ferris-city-4.jpg
+      answer: [1, 2, 3, 4, 5, 6]
+    - file: ferris-city-5.jpg
+      answer: [1, 2]
+    - file: ferris-city-6.jpg
+      answer: [1, 4]
+    - file: ferris-city-7.jpg
+      answer: [2, 3]
+    - file: ferris-city-8.jpg
+      answer: [4, 7]
