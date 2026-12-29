@@ -35,7 +35,9 @@ export default class extends Controller {
 
   turn({ params: { by } }) {
     const count = this.pageTargets.length
-    this.showPage((this.pageTargets.findIndex((page) => !page.hidden) + by + count) % count)
+    const number = (this.pageTargets.findIndex((page) => !page.hidden) + by + count) % count
+    this.showPage(number)
+    this.pageTargets[number].querySelector(".campaign-fork__radio").click()
   }
 
   // A trail node opens the page of its own path, and the fork's stop opens the selected one.

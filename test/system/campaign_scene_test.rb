@@ -325,11 +325,14 @@ class CampaignSceneSystemTest < ApplicationSystemTestCase
     click_button "Next path"
     assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Weaver"
     assert_selector "#{panel} .campaign-fork__pager", text: "2 / 2"
-    find("#{panel} .campaign-fork__reply", text: "Weaver").click
     assert_selector "#{panel} .campaign-scene__line", text: "Leave a small mark wherever you go!"
+    assert_selector ".map-trail-frame[data-region='1'] .map-trail__node[aria-label*='Ship for Odile']"
     screenshot "campaign_scene_path_before_fork"
     click_button "Next path"
     assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Shepherd"
+    assert_selector "#{panel} .campaign-scene__line", text: "A good flock goes both ways!"
+    click_button "Previous path"
+    assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Weaver"
 
     find("#{panel} .campaign-route__stop[title='Pick a path']").click
     assert_selector "#{panel} .campaign-scene__line", text: "Shearing season's close!"
