@@ -271,6 +271,15 @@ class User < ApplicationRecord
 
   def can_start_projects? = can_earn?
 
+  # Set by an admin, or true once Hack Club Auth verifies somebody 19 or older as not eligible. Birthday alone
+  # isn't enough, because Hack Club Auth keeps some older members eligible.
+  def aged_out? = super || (verified_ineligible? && birthday.present? && birthday <= 19.years.ago.to_date)
+
+  def aged_out_message
+    rest = can_ship? ? "You can still finish and ship what you've started, and spend your coins." : "You can still spend your coins."
+    "You're over 18, so you can't start new projects. #{rest}"
+  end
+
   # Aged-out accounts keep what they have and can still spend it, but earn nothing new.
   def can_earn? = !aged_out? && !suspended?
 
@@ -279,6 +288,9 @@ class User < ApplicationRecord
   def verification_pending? = verification_status == "pending"
 
   def verification_ineligible? = verification_status == "ineligible"
+
+  # The ID passed, but Hack Club Auth doesn't mark the member eligible for programs.
+  def verified_ineligible? = verification_status == "verified" && !ysws_eligible?
 
   # Wider than identity_verified?: Hack Club Auth drops ysws_eligible at 19, and an aged-out member
   # still spends what they earned before.
@@ -304,6 +316,12 @@ class User < ApplicationRecord
 
     held = shop_orders.on_hold.where(hold_reason: [ SUSPENDED_HOLD_REASON, HACKATIME_HOLD_REASON ], held_by_id: nil)
     held.to_a.count do |order|
+      if order.approved_at.nil? && (reason = order.eligibility_hold_reason)
+        order.update!(hold_reason: reason)
+        ShopTransactionJob.perform_later(order.id)
+        next false
+      end
+
       order.release!(actor: actor, announce: announce).tap { |done| ShopTransactionJob.perform_later(order.id) if done }
     end
   end
@@ -312,6 +330,10 @@ class User < ApplicationRecord
   # the tutorial stickers also wait for an ID not yet submitted, so new members can finish the tutorial.
   def order_refusal(tutorial: false)
     return "Your account is restricted. You can't order from the shop." if restriction_reason
+    if tutorial && verified_ineligible?
+      return "Hack Club Auth marked your account as not eligible, so you can't order the tutorial stickers. " \
+             "You can still spend your coins on other items."
+    end
     return nil if id_verified? || verification_pending?
     if verification_ineligible?
       return "Hack Club Auth marked your account as not eligible. You can't order prizes."
@@ -393,7 +415,11 @@ class User < ApplicationRecord
       hold_open_orders!("Hack Club Auth marked the buyer ineligible.", statuses: %w[placed approved])
     elsif id_verified?
       shop_orders.awaiting_verification.find_each do |order|
-        ShopAutoApproveJob.perform_later(order.id) if order.verification_cleared!
+        if (reason = order.eligibility_hold_reason)
+          ShopTransactionJob.perform_later(order.id) if order.hold!(actor: nil, reason: reason)
+        elsif order.verification_cleared!
+          ShopAutoApproveJob.perform_later(order.id)
+        end
       end
     end
   end
@@ -573,7 +599,8 @@ class User < ApplicationRecord
   # One pinned Hackatime prompt from the tutorial stickers step (ordered or skipped) until a working token is saved.
   def sync_hackatime_notice!
     notice = notifications.hackatime.first
-    return notice&.destroy if hackatime_connected? || !tutorial_reward_used?
+    # Connecting doesn't release the stickers of a member who isn't eligible for them.
+    return notice&.destroy if hackatime_connected? || !tutorial_reward_used? || verified_ineligible?
 
     text = hackatime_notice_text
     if notice
@@ -648,7 +675,9 @@ class User < ApplicationRecord
 
   def tutorial_reward_declined? = tutorial_reward_declined_at.present?
 
-  def tutorial_reward_available? = tutorial_finished? && !tutorial_reward_claimed? && !tutorial_reward_declined?
+  def tutorial_reward_available?
+    tutorial_finished? && !tutorial_reward_claimed? && !tutorial_reward_declined? && !verified_ineligible?
+  end
 
   # The tutorial payout is earmarked for the stickers: ordering them or skipping them spends it for good,
   # even if staff later refund or reject the order.

@@ -89,6 +89,8 @@
             <p class="text-sm text-ink-700">
               Shipping is locked until your Hack Club Auth account has your correct personal details.
             </p>
+          <% elsif @project.user.aged_out? && @project.user.verified_ineligible? %>
+            <p class="mb-3 text-sm text-ink-700">You're over 18, so you can't ship this project.</p>
           <% else %>
             <div class="mb-3 text-sm text-ink-700">
               Shipping is locked until your identity is verified on Hack Club Auth.
@@ -119,7 +121,9 @@
               </div>
             <% else %>
               <p class="font-display text-lg font-bold text-grape-700">Tutorial finished</p>
-              <p class="mt-2 text-sm leading-relaxed text-ink-700">Time to start a real project.</p>
+              <% if current_user.can_start_projects? %>
+                <p class="mt-2 text-sm leading-relaxed text-ink-700">Time to start a real project.</p>
+              <% end %>
             <% end %>
           <% else %>
             <p class="font-display text-lg font-bold text-grape-700">Press Ship to finish</p>

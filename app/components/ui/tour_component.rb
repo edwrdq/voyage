@@ -110,9 +110,12 @@ module Ui
       user.tutorial_reward_available? ? TUTORIAL_DONE_STEPS : []
     end
 
-    # The first-quest step holds on a quest that is already checked off once the person has a project.
+    # The first-quest step holds on a quest that is already checked off once the person has a project,
+    # and that an aged-out member can't do.
     def self.home_steps(user)
-      return HOME_STEPS.reject { |step| step[:target] == ".quests__task--first" } if user.projects.exists?
+      if user.projects.exists? || !user.can_start_projects?
+        return HOME_STEPS.reject { |step| step[:target] == ".quests__task--first" }
+      end
 
       HOME_STEPS.map { |step| step[:target] == ".quests__task--first" ? FIRST_QUEST_STEP : step }
     end

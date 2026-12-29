@@ -33,7 +33,7 @@ module MapCampaigns
       first_region_id = published.first&.region_id
       first_is_next = first_region_id.present? && @next_campaign_region_id == first_region_id
       if touring
-        @tour_unlock_region_id = first_region_id if first_is_next
+        @tour_unlock_region_id = first_region_id if first_is_next && current_user.can_earn?
       else
         if first_region_id && cookies[:first_unlock] == current_user.id.to_s
           # The walk ended on another page, so the first region's unlock plays here, once.

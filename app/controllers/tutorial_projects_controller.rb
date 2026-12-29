@@ -4,7 +4,7 @@
 class TutorialProjectsController < ApplicationController
   def create
     return redirect_to projects_path, alert: settings.default_locked_message if submissions_locked?
-    return redirect_to projects_path, alert: ProjectsController::AGED_OUT_MESSAGE unless current_user.can_start_projects?
+    return redirect_to projects_path, alert: current_user.aged_out_message unless current_user.can_start_projects?
 
     project = current_user.tutorial_project
     unless project

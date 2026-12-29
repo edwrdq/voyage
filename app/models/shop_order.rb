@@ -35,6 +35,7 @@ class ShopOrder < ApplicationRecord
   NO_ADDRESS = "The buyer has no address on Hack Club Auth yet."
   ADDRESS_OUTSIDE_REGION = "The buyer's address on file is outside the region the order was placed in."
   NO_HACKATIME = "The buyer hasn't linked Hackatime yet."
+  NOT_ELIGIBLE = "Hack Club Auth has marked the buyer's account as not eligible for programs."
 
   validates :quantity, numericality: { greater_than_or_equal_to: 1, only_integer: true }
   validates :unit_coins, :total_coins, :unit_gems, :total_gems,
@@ -329,6 +330,9 @@ class ShopOrder < ApplicationRecord
     true
   end
 
+  # Only the tutorial stickers need eligibility; an aged-out member still spends earned coins on the rest.
+  def eligibility_hold_reason = (NOT_ELIGIBLE if shop_item.tutorial_reward? && user.verified_ineligible?)
+
   def hackatime_linked!
     with_lock do
       return false unless on_hold? && hold_reason == NO_HACKATIME && held_by_id.nil?
@@ -337,7 +341,7 @@ class ShopOrder < ApplicationRecord
         self.shipping_name = user.shipping_name
         self.shipping_address = user.address_lines.join("\n")
       end
-      hold = user.restriction_reason || self.class.country_hold_reason(user)
+      hold = user.restriction_reason || eligibility_hold_reason || self.class.country_hold_reason(user)
       hold ||= NO_ADDRESS unless user.address_on_file?
       hold ||= ADDRESS_OUTSIDE_REGION if region_mismatch?
       if hold
@@ -347,7 +351,11 @@ class ShopOrder < ApplicationRecord
         AdminAction.record(actor: nil, target: self, action: "order.released")
       end
     end
-    Notices.order_placed(self) unless user.restriction_reason
+    if hold_reason == NOT_ELIGIBLE
+      Notices.order_held(self)
+    elsif !user.restriction_reason
+      Notices.order_placed(self)
+    end
     ShopTransactionJob.perform_later(id)
     ShopAutoApproveJob.perform_later(id) if placed?
     true
@@ -376,7 +384,7 @@ class ShopOrder < ApplicationRecord
 
       self.shipping_name = user.shipping_name
       self.shipping_address = user.address_lines.join("\n")
-      hold = user.restriction_reason || self.class.country_hold_reason(user)
+      hold = user.restriction_reason || eligibility_hold_reason || self.class.country_hold_reason(user)
       hold ||= ADDRESS_OUTSIDE_REGION if region_mismatch?
       if hold
         update!(hold_reason: hold)
@@ -417,7 +425,7 @@ class ShopOrder < ApplicationRecord
   end
 
   def auto_approvable?
-    shop_item.auto_approve? && user.id_verified? && user.order_refusal.nil? &&
+    shop_item.auto_approve? && user.id_verified? && user.order_refusal(tutorial: shop_item.tutorial_reward?).nil? &&
       !region_mismatch? && user.projects.integrity_passed.exists?
   end
 

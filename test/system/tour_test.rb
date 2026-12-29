@@ -224,6 +224,28 @@ class TourSystemTest < ApplicationSystemTestCase
     assert_selector ".tour__card", text: Ui::TourComponent::PROJECTS_STEPS.first[:title]
   end
 
+  test "a new member who is over 18 can finish or skip the home walk without starting a project" do
+    { finish: "ghost", skip: "grimm" }.each do |ending, name|
+      member = create_user(name: name.capitalize, email: "#{name}@example.com", slack_id: "U0#{name.upcase}",
+                           tour_seen_at: nil, aged_out: true)
+      sign_in_as(member)
+      visit overview_path
+      assert_selector ".tour__card", text: first_step[:title]
+
+      if ending == :finish
+        (steps.index(journal_step) + 1).times { next_step }
+      else
+        find("#tour-title").click
+        click_on "Skip"
+      end
+
+      assert_no_selector ".tour__card"
+      assert_current_path overview_path
+      assert eventually { member.reload.tour_seen_at }
+      screenshot("tour-over-18-#{ending}")
+    end
+  end
+
   test "leaving the walk halfway keeps the first island locked until the walk ends" do
     visit overview_path
     next_step
