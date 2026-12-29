@@ -8,9 +8,13 @@
   <%= render Ui::StatComponent.new(label: "Claimed", value: @claimed, tone: :green,
         hint: "#{@total - @claimed} unclaimed") %>
   <%= render Ui::StatComponent.new(label: "Coins paid", value: @coins_paid) %>
-  <%= render Ui::StatComponent.new(label: "Next message drop",
-        value: "#{@setting.slack_messages_since_drop} of #{@setting.slack_messages_until_drop}",
-        tone: :neutral, hint: "messages counted") %>
+  <% posters_label = "#{pluralize(@active_posters, "poster")} in #{SlackDrop::ACTIVITY_WINDOW.in_minutes.to_i}m" %>
+  <%= render Ui::StatComponent.new(
+        label: "Message drop odds",
+        value: @cooldown_ends_at ? "Cooldown" : "1 in #{@message_drop_odds}",
+        tone: :neutral,
+        hint: @cooldown_ends_at ? "#{distance_of_time_in_words(Time.current, @cooldown_ends_at)} left · #{posters_label}" : posters_label,
+        about: "Each counted message rolls randomly: 1 in 500 (0–1 posters), 1 in 300 (2–4), or 1 in 200 (5+) over the last 10 minutes, with a 5-minute cooldown after each drop.") %>
 </div>
 
 <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)]">

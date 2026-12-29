@@ -14,7 +14,9 @@ module Admin
       @claimed = SlackDrop.where.not(claimed_at: nil).count
       @coins_paid = LedgerEntry.slack_drop.sum(:coins)
       @active_huddles = SlackHuddle.active.order(:next_drop_at)
-      @setting = Setting.current
+      @active_posters = SlackDrop.active_poster_count
+      @message_drop_odds = SlackDrop.message_drop_odds(@active_posters)
+      @cooldown_ends_at = SlackDrop.message_cooldown_ends_at
       @disabled_users = paginate(User.where.not(slack_drops_disabled_at: nil).order(slack_drops_disabled_at: :desc),
                                  param: :disabled_page, per: 25)
     end

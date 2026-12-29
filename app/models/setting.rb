@@ -2,6 +2,9 @@
 
 # Exactly one row ever exists: the `singleton` column is always 0 and carries a unique index, so a create race hits the database constraint instead of producing two sources of truth.
 class Setting < ApplicationRecord
+  # Replaced by activity-weighted random drops; drop the columns once no running code reads them.
+  self.ignored_columns += %w[slack_messages_since_drop slack_messages_until_drop]
+
   SINGLETON = 0
   LAUNCH_STAGES = { "rsvp" => "RSVP only", "live" => "Live" }.freeze
 

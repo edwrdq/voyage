@@ -294,25 +294,25 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
     assert_not alice.reload.slack_drops_disabled?
   end
 
-  test "every few hundred channel messages drops coins anyone verified can claim" do
-    Setting.current.update_columns(slack_messages_until_drop: 3)
+  test "a winning message roll drops coins anyone verified can claim" do
     bob = create_user(slack_id: "UBOB")
 
     perform_enqueued_jobs do
-      2.times { |i| post_event(message_event(user: "UBOB", ts: "1700000200.00000#{i}")) }
-      post_event(message_event(user: "UBOT", ts: "1700000200.000009", bot_id: "B1"))
-      post_event(message_event(user: "UBOB", ts: "1700000200.000010", channel: "COTHER"))
-      assert_empty SlackDrop.all
+      with_drop_rolls(1, 1, 0) do |rolls|
+        2.times { |i| post_event(message_event(user: "UBOB", ts: "1700000200.00000#{i}")) }
+        post_event(message_event(user: "UBOT", ts: "1700000200.000009", bot_id: "B1"))
+        post_event(message_event(user: "UBOB", ts: "1700000200.000010", channel: "COTHER"))
+        assert_empty SlackDrop.all
 
-      post_event(message_event(user: "UBOB", ts: "1700000200.000011"))
+        post_event(message_event(user: "UBOB", ts: "1700000200.000011"))
+        assert_equal 3, rolls.size
+      end
     end
 
     drop = SlackDrop.messages.sole
     assert_nil drop.thread_ts
     assert_nil @posted.last["thread_ts"]
     assert_predicate drop.message_ts, :present?
-    assert_equal 0, Setting.current.slack_messages_since_drop
-    assert_includes 250..350, Setting.current.slack_messages_until_drop
     save_artifact("message_drop_message", @posted.last)
 
     perform_enqueued_jobs { claim(drop, "UBOB") }
@@ -321,14 +321,80 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
     assert_equal drop.message_ts, @posted.last["thread_ts"]
   end
 
+  test "activity tiers weight message drop odds by distinct posters in the last ten minutes" do
+    with_memory_cache do
+      with_drop_rolls(1) do |rolls|
+        post_event(message_event(user: "U1", ts: "1700000600.000001"))
+        post_event(message_event(user: "U1", ts: "1700000600.000002"))
+        post_event(message_event(user: "U2", ts: "1700000600.000003"))
+        post_event(message_event(user: "U3", ts: "1700000600.000004"))
+        post_event(message_event(user: "U4", ts: "1700000600.000005"))
+        post_event(message_event(user: "U5", ts: "1700000600.000006"))
+        post_event(message_event(user: "U6", ts: "1700000600.000007"))
+        assert_equal [ 500, 500, 300, 300, 300, 200, 200 ], rolls
+
+        travel SlackDrop::ACTIVITY_WINDOW + 1.second do
+          post_event(message_event(user: "U1", ts: "1700001201.000001"))
+        end
+        assert_equal 500, rolls.last
+      end
+    end
+  end
+
+  test "message drops respect a five-minute cooldown while keeping activity tracking current" do
+    with_memory_cache do
+      perform_enqueued_jobs do
+        with_drop_rolls(0) do |rolls|
+          travel_to Time.zone.at(1_800_000_000) do
+            post_event(message_event(user: "UALICE", ts: "1800000000.000001"))
+            assert_equal 1, SlackDrop.messages.count
+
+            travel 2.minutes
+            post_event(message_event(user: "UBOB", ts: "1800000120.000001"))
+            assert_equal 1, SlackDrop.messages.count
+
+            travel 3.minutes
+            post_event(message_event(user: "UALICE", ts: "1800000300.000001"))
+            assert_equal 2, SlackDrop.messages.count
+            assert_equal [ 500, 300, 300 ], rolls
+          end
+        end
+      end
+    end
+  end
+
+  test "admin slack drops page shows live message drop odds and cooldown status" do
+    sign_in_as(create_user(admin: true))
+
+    with_memory_cache do
+      get "/admin/slack_drops"
+      assert_response :success
+      assert_includes response.body, "Message drop odds"
+      assert_includes response.body, "1 in 500"
+      assert_includes response.body, "0 posters in 10m"
+
+      SlackDrop.record_active_poster("UALICE")
+      SlackDrop.record_active_poster("UBOB")
+      get "/admin/slack_drops"
+      assert_includes response.body, "1 in 300"
+      assert_includes response.body, "2 posters in 10m"
+
+      message_drop("1700000700.000001")
+      get "/admin/slack_drops"
+      assert_includes response.body, "Cooldown"
+      assert_includes response.body, "2 posters in 10m"
+    end
+  end
+
   test "after the program ends, no drops are made and an open drop can't be claimed" do
     create_user(slack_id: "UBOB")
     open_drop = message_drop("1700000500.000001")
     Setting.current.update!(program_ends_on: Date.yesterday)
-    Setting.current.update_columns(slack_messages_until_drop: 1)
 
     perform_enqueued_jobs do
-      post_event(message_event(user: "UBOB", ts: "1700000500.000002"))
+      with_drop_rolls(0) do
+        post_event(message_event(user: "UBOB", ts: "1700000500.000002"))
+      end
       claim(open_drop, "UBOB")
     end
 
@@ -344,11 +410,12 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
     huddle.update!(next_drop_at: 1.minute.ago)
     stub_huddle_history(participants: %w[UALICE UBOB])
     Setting.current.update!(launch_stage: "rsvp")
-    Setting.current.update_columns(slack_messages_until_drop: 1)
 
     perform_enqueued_jobs do
       SlackHuddleDropJob.perform_now(huddle.id)
-      post_event(message_event(user: "UBOB", ts: "1700000400.000001"))
+      with_drop_rolls(0) do
+        post_event(message_event(user: "UBOB", ts: "1700000400.000001"))
+      end
     end
 
     assert_empty SlackDrop.all
@@ -356,44 +423,40 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
   end
 
   test "the same message repeated in a burst counts once toward a drop" do
-    Setting.current.update_columns(slack_messages_until_drop: 300)
-    original_cache = Rails.cache
-    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    with_memory_cache do
+      with_drop_rolls(1) do |rolls|
+        perform_enqueued_jobs do
+          4.times { |i| post_event(message_event(user: "UBOB", ts: "1700000300.00000#{i}", text: "free coins pls")) }
+          post_event(message_event(user: "UBOB", ts: "1700000300.000005", text: "  FREE coins   PLS "))
+          post_event(message_event(user: "UALICE", ts: "1700000300.000006", text: "free coins pls"))
+          post_event(message_event(user: "UBOB", ts: "1700000300.000007", text: "something else"))
+        end
 
-    perform_enqueued_jobs do
-      4.times { |i| post_event(message_event(user: "UBOB", ts: "1700000300.00000#{i}", text: "free coins pls")) }
-      post_event(message_event(user: "UBOB", ts: "1700000300.000005", text: "  FREE coins   PLS "))
-      post_event(message_event(user: "UALICE", ts: "1700000300.000006", text: "free coins pls"))
-      post_event(message_event(user: "UBOB", ts: "1700000300.000007", text: "something else"))
+        assert_equal 3, rolls.size
+
+        travel SlackDrop::REPEAT_WINDOW + 1.second do
+          post_event(message_event(user: "UBOB", ts: "1700000300.000008", text: "free coins pls"))
+        end
+        assert_equal 4, rolls.size
+      end
     end
-
-    assert_equal 3, Setting.current.slack_messages_since_drop
-
-    travel SlackDrop::REPEAT_WINDOW + 1.second do
-      post_event(message_event(user: "UBOB", ts: "1700000300.000008", text: "free coins pls"))
-    end
-    assert_equal 4, Setting.current.slack_messages_since_drop
-  ensure
-    Rails.cache = original_cache
   end
 
   test "one person's distinct messages count at most five a minute toward a drop" do
-    Setting.current.update_columns(slack_messages_until_drop: 300)
-    original_cache = Rails.cache
-    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    with_memory_cache do
+      with_drop_rolls(1) do |rolls|
+        travel_to Time.zone.at(1_800_000_000) do
+          8.times { |i| post_event(message_event(user: "UBOB", ts: "1700000400.00000#{i}")) }
+          post_event(message_event(user: "UALICE", ts: "1700000400.000009"))
+          assert_equal 6, rolls.size
 
-    travel_to Time.zone.at(1_800_000_000) do
-      8.times { |i| post_event(message_event(user: "UBOB", ts: "1700000400.00000#{i}")) }
-      post_event(message_event(user: "UALICE", ts: "1700000400.000009"))
-      assert_equal 6, Setting.current.slack_messages_since_drop
-
-      travel 1.minute
-      post_event(message_event(user: "UBOB", ts: "1700000460.000001"))
-      assert_equal 7, Setting.current.slack_messages_since_drop
+          travel 1.minute
+          post_event(message_event(user: "UBOB", ts: "1700000460.000001"))
+          assert_equal 7, rolls.size
+        end
+        save_artifact("per_user_rate", { rolls: rolls.size })
+      end
     end
-    save_artifact("per_user_rate", Setting.current.slice(:slack_messages_since_drop))
-  ensure
-    Rails.cache = original_cache
   end
 
   test "a drop left unclaimed for 24 hours can't be claimed" do
@@ -410,6 +473,33 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def with_memory_cache
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    yield
+  ensure
+    Rails.cache = original_cache
+  end
+
+  def with_drop_rolls(*results)
+    original = SecureRandom.method(:random_number)
+    rolls = []
+    queue = results.dup
+    SecureRandom.define_singleton_method(:random_number) do |n = nil, **kwargs|
+      if n.is_a?(Integer)
+        rolls << n
+        queue.size > 1 ? queue.shift : queue.first
+      elsif n.nil?
+        original.call(**kwargs)
+      else
+        original.call(n, **kwargs)
+      end
+    end
+    yield rolls
+  ensure
+    SecureRandom.define_singleton_method(:random_number, original)
+  end
 
   def slack_ok(**body)
     { status: 200, body: { ok: true, **body }.to_json, headers: { "Content-Type" => "application/json" } }

@@ -11,7 +11,15 @@ class SlackDrop < ApplicationRecord
     "first come first serve!",
     "limited time only!"
   ].freeze
-  MESSAGES_PER_DROP = 250..350
+  ACTIVITY_WINDOW = 10.minutes
+  MESSAGE_DROP_COOLDOWN = 5.minutes
+  ACTIVE_POSTERS_KEY = "slack_drops/active_posters"
+  # Ordered highest-first: [minimum distinct posters in ACTIVITY_WINDOW, 1-in-N per-message odds].
+  ACTIVITY_TIERS = [
+    [ 5, 200 ],
+    [ 2, 300 ],
+    [ 0, 500 ]
+  ].freeze
   COIN_LIMIT = 6
   LIMIT_WINDOW = 7.days
   REPEAT_WINDOW = 5.minutes
@@ -59,26 +67,55 @@ class SlackDrop < ApplicationRecord
     Rails.cache.increment(key, 1, expires_in: 2.minutes).to_i > COUNTED_PER_USER_PER_MINUTE
   end
 
-  # Returns true for the one message that crosses the threshold; the conditional reset settles concurrent events.
-  def self.count_message!
-    Setting.current
-    # exec_query, not select_rows: the query cache would replay a select_rows UPDATE instead of running it.
-    since, until_drop = Setting.connection.exec_query(<<~SQL.squish).rows.first
-      UPDATE settings SET slack_messages_since_drop = slack_messages_since_drop + 1
-      WHERE singleton = #{Setting::SINGLETON}
-      RETURNING slack_messages_since_drop, slack_messages_until_drop
-    SQL
-    return false if since.nil? || since < until_drop
+  def self.record_active_poster(slack_id)
+    raw = Rails.cache.read(ACTIVE_POSTERS_KEY)
+    posters = raw.is_a?(Hash) ? raw : {}
+    now = Time.current.to_f
+    cutoff = now - ACTIVITY_WINDOW.to_f
+    posters = posters.select { |_, seen_at| seen_at > cutoff }
+    posters[slack_id.to_s] = now
+    Rails.cache.write(ACTIVE_POSTERS_KEY, posters, expires_in: ACTIVITY_WINDOW)
+    posters.size
+  end
 
-    Setting.where(singleton: Setting::SINGLETON)
-           .where(slack_messages_since_drop: until_drop..)
-           .update_all(slack_messages_since_drop: 0, slack_messages_until_drop: rand(MESSAGES_PER_DROP)) == 1
+  def self.active_poster_count
+    raw = Rails.cache.read(ACTIVE_POSTERS_KEY)
+    return 0 unless raw.is_a?(Hash)
+
+    cutoff = Time.current.to_f - ACTIVITY_WINDOW.to_f
+    raw.count { |_, seen_at| seen_at > cutoff }
+  end
+
+  def self.message_drop_odds(posters = active_poster_count)
+    ACTIVITY_TIERS.find { |min_posters, _| posters >= min_posters }.last
+  end
+
+  def self.message_cooldown_ends_at
+    last_at = messages.maximum(:created_at)
+    return nil if last_at.nil?
+
+    ends_at = last_at + MESSAGE_DROP_COOLDOWN
+    ends_at.future? ? ends_at : nil
+  end
+
+  def self.maybe_drop_for_message!(event)
+    posters = record_active_poster(event["user"])
+    return nil unless SecureRandom.random_number(message_drop_odds(posters)).zero?
+
+    drop_for_messages!
   end
 
   def self.drop_for_messages!
-    create!(kind: :messages, channel_id: channel_id, coins: COINS).tap do |drop|
-      SlackDropPostJob.perform_later(drop.id)
+    # Fetch the singleton row outside the transaction so a create race can't abort it.
+    setting = Setting.current
+    drop = transaction do
+      setting.lock!
+      next if messages.where("created_at > ?", MESSAGE_DROP_COOLDOWN.ago).exists?
+
+      create!(kind: :messages, channel_id: channel_id, coins: COINS)
     end
+    SlackDropPostJob.perform_later(drop.id) if drop
+    drop
   end
 
   def self.drop_in_huddle!(huddle)
