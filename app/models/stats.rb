@@ -52,6 +52,8 @@ module Stats
     Rails.cache.fetch([ "admin-stats", name, filter.cache_key ], expires_in: CACHE_TTL, &)
   end
 
+  def self.day_sql(column) = "(#{column} AT TIME ZONE 'UTC' AT TIME ZONE '#{TIME_ZONE}')::date"
+
   def self.ratio(part, whole) = whole.to_i.zero? ? nil : part.to_f / whole
 
   def self.median(values) = percentile(values, 0.5)

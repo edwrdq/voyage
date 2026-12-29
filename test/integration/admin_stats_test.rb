@@ -224,7 +224,7 @@ class AdminStatsTest < ActionDispatch::IntegrationTest
     assert_response :success
     save_body("activity")
     assert_select ".line-chart svg[role=img]"
-    assert_equal [ "Active", "Coded 15m+", "Signups" ], css_select(".line-chart__legend li").map { |item| item.text.strip }
+    assert_equal [ "Active", "Coded 15m+", "Signups" ], css_select(".line-chart").first.css(".line-chart__legend li").map { |item| item.text.strip }
     assert_select ".line-chart svg text", text: "Active", count: 0
 
     get admin_stats_path(tab: "engagement")
@@ -232,6 +232,39 @@ class AdminStatsTest < ActionDispatch::IntegrationTest
     save_body("engagement")
     active = css_select(".stat").find { |stat| stat.at(".stat__label").text == "Active members" }
     assert_equal "2", active.at(".stat__value").text
+  end
+
+  test "the hours chart totals tracked, shipped and reviewed hours on each New York day" do
+    CodingDay.record!(@returner, on: "2026-10-01", seconds: 90.minutes)
+    CodingDay.record!(@lapsed, on: "2026-10-01", seconds: 10.minutes)
+    CodingDay.record!(@admin, on: "2026-10-01", seconds: 9.hours)
+
+    approved = rejected = nil
+    # 2 Oct 02:00 UTC is still 1 Oct in New York.
+    travel_to(Time.utc(2026, 10, 2, 2)) do
+      approved = record_ship_hours(create_shipped_project(user: @returner), seconds: 6.hours.to_i)
+      rejected = record_ship_hours(create_shipped_project(user: @lapsed), seconds: 90.minutes.to_i)
+      record_ship_hours(create_shipped_project(user: @admin), seconds: 20.hours.to_i)
+    end
+    reviewer = create_reviewer
+    travel_to(Time.utc(2026, 10, 3, 12)) do
+      approved.approve!(reviewer: reviewer, message: "Nice.", justification: "Checked.",
+                        hours: approved.next_hour_review(reviewer: reviewer))
+    end
+    travel_to(Time.utc(2026, 10, 4, 12)) { rejected.reject!(reviewer: reviewer, reason: "The demo doesn't load.") }
+
+    get admin_stats_path(range: "custom", from: "2026-10-01", to: "2026-10-04")
+    assert_response :success
+    save_body("activity_hours")
+
+    assert_equal [ "Tracked", "Shipped", "Reviewed" ], css_select("#hours-chart .line-chart__legend li").map { |item| item.text.strip }
+    points = chart_points("#hours-chart")
+    assert_equal [ "1 Oct", "2 Oct", "3 Oct", "4 Oct" ], points.fetch("labels")
+    assert_equal [ %w[1.7 0 0 0], %w[7.5 0 0 0], %w[0 0 6 1.5] ], points.fetch("series").map { |series| series.fetch("values") }
+
+    get admin_stats_path(range: "custom", from: "2026-10-01", to: "2026-10-04", segment: "experienced")
+    assert_equal [ %w[0.2 0 0 0], %w[1.5 0 0 0], %w[0 0 0 1.5] ],
+                 chart_points("#hours-chart").fetch("series").map { |series| series.fetch("values") }
   end
 
   test "coding DAU counts members with 15 minutes on Voyage-linked Hackatime projects each New York day" do
@@ -305,7 +338,7 @@ class AdminStatsTest < ActionDispatch::IntegrationTest
     save_body("activity_yesterday")
     assert_equal "1", stat("Signups").at(".stat__value").text
     assert_equal [ "5 Oct" ], chart_points.fetch("labels")
-    assert_select ".line-chart circle.line-chart__point", count: 3
+    assert_select ".line-chart:not(#hours-chart) circle.line-chart__point", count: 3
 
     get admin_stats_path(range: "7d")
     assert_equal "2", stat("Signups").at(".stat__value").text
@@ -344,7 +377,7 @@ class AdminStatsTest < ActionDispatch::IntegrationTest
 
   def stat(label) = css_select(".stat").find { |stat| stat.at(".stat__label").text == label }
 
-  def chart_points = JSON.parse(css_select(".line-chart").first["data-line-chart-points-value"])
+  def chart_points(chart = ".line-chart") = JSON.parse(css_select(chart).first["data-line-chart-points-value"])
 
   def funnel_steps
     css_select(".funnel__step").to_h do |step|

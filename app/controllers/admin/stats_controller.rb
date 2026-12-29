@@ -26,7 +26,9 @@ module Admin
       @tab = TABS.key?(params[:tab]) ? params[:tab] : "activity"
 
       case @tab
-      when "activity" then @overview = Stats::Overview.call(@filter)
+      when "activity"
+        @overview = Stats::Overview.call(@filter)
+        @daily_hours = Stats::DailyHours.call(@filter)
       when "online"
         @online = Stats::Online.call(@filter)
         @online_now = Stats::Online.now(@filter)

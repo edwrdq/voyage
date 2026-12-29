@@ -58,7 +58,7 @@ module Stats
       active = visits.where(on: days).group(:on).count
       coders = coding.where(on: days).group(:on).count
       signups = users.where(created_at: filter.window)
-                     .group(Arel.sql("(users.created_at AT TIME ZONE 'UTC' AT TIME ZONE '#{TIME_ZONE}')::date")).count
+                     .group(Arel.sql(Stats.day_sql("users.created_at"))).count
       days.map do |day|
         { on: day, active: active.fetch(day, 0), coders: coders.fetch(day, 0), signups: signups.fetch(day, 0) }
       end
