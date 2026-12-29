@@ -1,40 +1,10 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/slack_drop_steps"
 
 class SlackDropsTest < ActionDispatch::IntegrationTest
-  include ActiveJob::TestHelper
-
-  CHANNEL = "CVOYAGE"
-  SECRET = "signing-secret"
-  ARTIFACTS = Rails.root.join("tmp/slack_drops")
-
-  setup do
-    Rails.application.config.slack.token = "xoxb-test"
-    Rails.application.config.slack.signing_secret = SECRET
-    Rails.application.config.slack.drops_channel_id = CHANNEL
-    @posted = []
-    stub_request(:post, slack_url("chat.postMessage")).to_return do |request|
-      @posted << JSON.parse(request.body)
-      slack_ok(ts: "1700000100.000#{@posted.size}")
-    end
-    @ephemerals = []
-    stub_request(:post, slack_url("chat.postEphemeral")).to_return do |request|
-      @ephemerals << JSON.parse(request.body)
-      slack_ok
-    end
-    @updates = []
-    stub_request(:post, slack_url("chat.update")).to_return do |request|
-      @updates << JSON.parse(request.body)
-      slack_ok
-    end
-  end
-
-  teardown do
-    Rails.application.config.slack.token = nil
-    Rails.application.config.slack.signing_secret = nil
-    Rails.application.config.slack.drops_channel_id = nil
-  end
+  include SlackDropSteps
 
   test "answers Slack's url verification challenge" do
     post_event({ type: "url_verification", challenge: "abc123" }, wrap: false)
@@ -304,7 +274,7 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
         post_event(message_event(user: "UBOB", ts: "1700000200.000010", channel: "COTHER"))
         assert_empty SlackDrop.all
 
-        post_event(message_event(user: "UBOB", ts: "1700000200.000011"))
+        with_prize("coins") { post_event(message_event(user: "UBOB", ts: "1700000200.000011")) }
         assert_equal 3, rolls.size
       end
     end
@@ -400,7 +370,7 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
 
     assert_equal [ open_drop ], SlackDrop.all.to_a
     assert_nil open_drop.reload.claimed_at
-    assert_includes @ephemerals.last["text"], "The program has ended. Coin drops can't be claimed anymore."
+    assert_includes @ephemerals.last["text"], "The program has ended. Drops can't be claimed anymore."
     save_artifact("program_over_refusal", @ephemerals.last)
   end
 
@@ -501,35 +471,11 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
     SecureRandom.define_singleton_method(:random_number, original)
   end
 
-  def slack_ok(**body)
-    { status: 200, body: { ok: true, **body }.to_json, headers: { "Content-Type" => "application/json" } }
-  end
-
-  def signed_headers(body, at: Time.current)
-    timestamp = at.to_i.to_s
-    digest = OpenSSL::HMAC.hexdigest("SHA256", SECRET, "v0:#{timestamp}:#{body}")
-    { "X-Slack-Request-Timestamp" => timestamp, "X-Slack-Signature" => "v0=#{digest}" }
-  end
-
   def post_event(event, wrap: true, at: Time.current)
     payload = wrap ? { type: "event_callback", event_id: SecureRandom.hex(4), event: event } : event
     body = payload.to_json
     post "/webhooks/slack/events", params: body,
                                    headers: { "Content-Type" => "application/json" }.merge(signed_headers(body, at: at))
-  end
-
-  def claim(drop, slack_id)
-    payload = {
-      type: "block_actions",
-      user: { id: slack_id },
-      channel: { id: drop.channel_id },
-      container: { message_ts: drop.message_ts, thread_ts: drop.thread_ts },
-      actions: [ { action_id: SlackDrop::CLAIM_ACTION, value: drop.id.to_s } ]
-    }
-    body = URI.encode_www_form(payload: payload.to_json)
-    post "/webhooks/slack/interactions", params: body,
-                                         headers: { "Content-Type" => "application/x-www-form-urlencoded" }
-                                                    .merge(signed_headers(body))
   end
 
   def room(participants:, started: Time.current, has_ended: false)
@@ -569,10 +515,5 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
 
   def message_event(user:, ts:, channel: CHANNEL, bot_id: nil, text: "hi #{ts}")
     { type: "message", channel: channel, user: user, text: text, ts: ts, bot_id: bot_id }.compact
-  end
-
-  def save_artifact(name, content, ext: "json")
-    FileUtils.mkdir_p(ARTIFACTS)
-    File.write(ARTIFACTS.join("#{name}.#{ext}"), ext == "json" ? JSON.pretty_generate(content) : content)
   end
 end

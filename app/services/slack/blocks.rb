@@ -1,13 +1,16 @@
 # frozen_string_literal: true
 
 module Slack
-  # Renders a `.slack_message.slocks` view into a Block Kit `blocks` array.
+  # Renders a `.slack_message.slocks` view into a Block Kit `blocks` array, or a `.slack_modal.slocks` view into a modal.
   module Blocks
-    def self.render(template, **locals)
-      json = ApplicationController.render(template: template, formats: [ :slack_message ],
-                                          layout: false, locals: locals)
-      JSON.parse(json).fetch("blocks")
+    def self.render(template, **locals) = render_json(template, :slack_message, locals).fetch("blocks")
+
+    def self.modal(template, **locals) = render_json(template, :slack_modal, locals)
+
+    def self.render_json(template, format, locals)
+      JSON.parse(ApplicationController.render(template: template, formats: [ format ], layout: false, locals: locals))
     end
+    private_class_method :render_json
 
     # Shown in push notifications and by clients that can't draw blocks.
     def self.fallback(blocks)

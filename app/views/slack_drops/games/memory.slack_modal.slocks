@@ -1,0 +1,16 @@
+title game::TITLE
+private_metadata attempt.id
+
+if puzzle["hidden"]
+  pressed = puzzle["pressed"].map { |symbol| game::SYMBOLS.fetch(symbol) }
+
+  section copy["recall"]
+  header((pressed + [ "▫️" ] * (game::LENGTH - pressed.size)).join(" "))
+  actions(game::SYMBOLS.map do |key, emoji|
+    button(emoji, "#{SlackDrop::PLAY_ACTION}_#{key}", value: "#{attempt.round}:#{key}", accessibility_label: key)
+  end)
+else
+  section retrying ? copy["retry"] : copy["intro"]
+  header puzzle["symbols"].map { |symbol| game::SYMBOLS.fetch(symbol) }.join(" ")
+  actions [ button(copy["ready"], "#{SlackDrop::PLAY_ACTION}_#{game::HIDE}", value: "#{attempt.round}:#{game::HIDE}") ]
+end

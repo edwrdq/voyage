@@ -9,7 +9,9 @@ module Webhooks
 
     skip_forgery_protection
 
-    throttle to: 600, within: 1.minute, with: -> { head :too_many_requests }
+    throttle to: 600, within: 1.minute, with: -> { head :too_many_requests }, only: :events
+    # Every member's presses come from Slack's few addresses, and one game can take many presses.
+    throttle to: 3000, within: 1.minute, name: "interactions", with: -> { head :too_many_requests }, only: :interactions
 
     before_action :verify_signature!
 
@@ -23,23 +25,100 @@ module Webhooks
 
     def interactions
       payload = JSON.parse(params.require(:payload))
-      action = Array(payload["actions"]).find { |a| a["action_id"] == SlackDrop::CLAIM_ACTION }
-      drop = action && SlackDrop.find_by(id: action["value"])
-      return head(:ok) if payload["type"] != "block_actions" || drop.nil?
-
-      slack_id = payload.dig("user", "id")
-      refusal = drop.claim(slack_id)
-      if refusal
-        blocks = Slack::Blocks.render("slack_drops/refusal", refusal: refusal)
-        SlackEphemeralJob.perform_later(channel: drop.channel_id, user: slack_id, text: Slack::Blocks.fallback(blocks),
-                                        blocks: blocks, thread_ts: drop.thread_ts)
+      case payload["type"]
+      when "block_actions" then press(payload, Array(payload["actions"]).first)
+      when "view_submission" then submit_answers(payload)
       end
-      head :ok
+      head :ok unless performed?
     rescue JSON::ParserError
       head :bad_request
     end
 
     private
+
+    def press(payload, action)
+      action_id = action.to_h["action_id"].to_s
+      if action_id == SlackDrop::CLAIM_ACTION
+        claim(SlackDrop.find_by(id: action["value"]), payload)
+      elsif action_id.start_with?(SlackDrop::PLAY_ACTION)
+        play(payload, action["value"].to_s)
+      end
+    end
+
+    def claim(drop, payload)
+      return if drop.nil?
+
+      slack_id = payload.dig("user", "id")
+      if drop.prize_bait?
+        refusal = drop.take_bait(slack_id)
+        reply(drop, slack_id, "slack_drops/trap") if refusal.nil?
+      elsif drop.game
+        refusal = drop.refusal(slack_id) || open_game(drop, payload)
+      else
+        refusal = drop.claim(slack_id)
+      end
+      reply(drop, slack_id, "slack_drops/refusal", refusal: refusal) if refusal
+    end
+
+    def open_game(drop, payload)
+      attempt = SlackDropAttempt.start!(drop, payload.dig("user", "id"))
+      view_id = Slack::Client.new.open_view(trigger_id: payload["trigger_id"], view: attempt.view)
+      hide_symbols_later(attempt, view_id)
+      nil
+    rescue Slack::Client::Error => e
+      Rails.logger.warn("[slack] drop #{drop.id} game didn't open: #{e.message}")
+      SlackDrop::Refusal.new(text: SlackDrop.message(:open_failed))
+    end
+
+    # A game button's value is "round:move".
+    def play(payload, value)
+      view_id = payload.dig("view", "id")
+      attempt = find_attempt(payload)
+      return if attempt.nil?
+
+      round, move = value.split(":", 2)
+      view = attempt.play(round.to_i, move)
+      Slack::Client.new.update_view(view_id: view_id, view: view)
+      hide_symbols_later(attempt, view_id) if attempt.round != round.to_i
+    rescue Slack::Client::Error => e
+      Rails.logger.warn("[slack] game view #{view_id} didn't update: #{e.message}")
+    end
+
+    def submit_answers(payload)
+      return if payload.dig("view", "callback_id") != SlackDrop::PLAY_ACTION
+
+      attempt = find_attempt(payload)
+      return if attempt.nil?
+
+      round = payload.dig("view", "private_metadata").split(":").last.to_i
+      render json: { response_action: "update", view: attempt.play(round, answers(payload)) }
+    end
+
+    def find_attempt(payload)
+      id = payload.dig("view", "private_metadata").to_s.split(":").first
+      SlackDropAttempt.find_by(id: id, slack_id: payload.dig("user", "id"))
+    end
+
+    # Each input's action_id with what was typed or picked.
+    def answers(payload)
+      payload.dig("view", "state", "values").to_h.values.reduce({}, :merge).transform_values do |input|
+        next input["selected_options"].pluck("value") if input.key?("selected_options")
+
+        input["value"] || input.dig("selected_option", "value")
+      end
+    end
+
+    def hide_symbols_later(attempt, view_id)
+      return unless attempt.showing_symbols?
+
+      SlackDropHideSymbolsJob.set(wait: SlackDrop::Memory::SHOWN_FOR).perform_later(attempt.id, attempt.round, view_id)
+    end
+
+    def reply(drop, slack_id, template, **locals)
+      blocks = Slack::Blocks.render(template, **locals)
+      SlackEphemeralJob.perform_later(channel: drop.channel_id, user: slack_id, text: Slack::Blocks.fallback(blocks),
+                                      blocks: blocks, thread_ts: drop.thread_ts)
+    end
 
     def receive(event)
       message = event["subtype"] == "message_changed" ? event["message"] : event

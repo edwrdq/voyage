@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_040000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -899,6 +899,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
     t.datetime "created_at", null: false
     t.index ["source_type", "source_id"], name: "index_shell_entries_on_message_boat_source", unique: true, where: "(kind = 1)"
     t.index ["source_type", "source_id"], name: "index_shell_entries_on_reward_source", unique: true, where: "(kind = 0)"
+    t.index ["source_type", "source_id"], name: "index_shell_entries_on_slack_drop_source", unique: true, where: "(kind = 2)"
     t.index ["user_id", "week"], name: "index_shell_entries_on_user_id_and_week"
   end
 
@@ -1071,6 +1072,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
     t.index ["on", "key", "utm_source"], name: "index_signup_step_counts_on_on_and_key_and_utm_source", unique: true
   end
 
+  create_table "slack_drop_attempts", force: :cascade do |t|
+    t.bigint "slack_drop_id", null: false
+    t.string "slack_id", null: false
+    t.integer "round", default: 0, null: false
+    t.jsonb "puzzle", default: {}, null: false
+    t.boolean "solved", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["slack_drop_id", "slack_id"], name: "index_slack_drop_attempts_on_slack_drop_id_and_slack_id", unique: true
+  end
+
   create_table "slack_drops", force: :cascade do |t|
     t.string "channel_id", null: false
     t.datetime "claimed_at"
@@ -1083,6 +1095,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
     t.text "text"
     t.string "thread_ts"
     t.datetime "updated_at", null: false
+    t.integer "prize", default: 0, null: false
+    t.integer "shells", default: 0, null: false
+    t.integer "game"
     t.index ["claimed_by_id"], name: "index_slack_drops_on_claimed_by_id"
     t.index ["slack_huddle_id"], name: "index_slack_drops_on_slack_huddle_id"
   end
@@ -1548,6 +1563,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
   add_foreign_key "shop_orders", "users", column: "refunded_by_id"
   add_foreign_key "shop_orders", "users", column: "rejected_by_id"
   add_foreign_key "shop_sales", "shop_items"
+  add_foreign_key "slack_drop_attempts", "slack_drops"
   add_foreign_key "slack_drops", "slack_huddles"
   add_foreign_key "slack_drops", "users", column: "claimed_by_id"
   add_foreign_key "solid_queue_batch_executions", "solid_queue_batches", column: "batch_id", on_delete: :cascade

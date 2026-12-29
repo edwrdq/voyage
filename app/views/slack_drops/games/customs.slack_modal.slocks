@@ -1,0 +1,17 @@
+title game::TITLE
+callback SlackDrop::PLAY_ACTION
+private_metadata "#{attempt.id}:#{attempt.round}"
+submit "Submit"
+
+section retrying ? copy["retry"] : copy["intro"]
+section puzzle["packed"].map { |item, count| "#{game::ITEMS.fetch(item)} #{count} #{item}" }.join("\n")
+
+puzzle["asked"].each_with_index do |item, i|
+  input format(copy["asked"], item: item),
+        radio_buttons("asked_#{i}", [ option("Yes", "yes"), option("No", "no") ]),
+        block_id: "#{attempt.round}_asked_#{i}"
+end
+
+input format(copy["counted"], item: puzzle["counted"]),
+      number_input("counted", is_decimal_allowed: false, min_value: "0", max_value: "99"),
+      block_id: "#{attempt.round}_counted"

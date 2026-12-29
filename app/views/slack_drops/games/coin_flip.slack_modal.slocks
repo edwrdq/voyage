@@ -1,0 +1,8 @@
+title game::TITLE
+private_metadata attempt.id
+
+section retrying ? copy["retry"] : copy["intro"]
+
+actions(game::SIDES.map do |side, label|
+  button(label, "#{SlackDrop::PLAY_ACTION}_#{side}", value: "#{attempt.round}:#{side}")
+end)

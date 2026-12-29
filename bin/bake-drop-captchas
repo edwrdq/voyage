@@ -1,0 +1,162 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["pillow", "numpy"]
+# ///
+"""Cut the Slack drop captchas from the map art: public/slack-drops/*.jpg and config/slack/captchas.yml.
+
+Each picture is a square crop of one island under a numbered 3 by 3 grid. The outlines below mark the
+object members look for, in pixels of the island's own webp. A crop is kept only when every square
+clearly has the object or clearly doesn't. Commit the output.
+"""
+import random
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+ROOT = Path(__file__).resolve().parent.parent
+PICTURES = ROOT / "public/slack-drops"
+ANSWERS = ROOT / "config/slack/captchas.yml"
+
+WATER = (143, 208, 232)
+SIZE = 540
+PER_ISLAND = 8
+# Share of a square the object has to cover to count, and the most it may cover to not count.
+PRESENT = 0.2
+ABSENT = 0.0002
+# At least one square has to show this much of the object, so it's recognisable.
+CLEAR = 0.25
+# Water added around the art, so an object at its edge isn't always cut off.
+MARGIN = 120
+
+ISLANDS = {
+    "quicksand-island": {
+        "art": "green", "object": "a tree", "crop": (300, 520),
+        "outlines": [
+            [(52, 190), (110, 140), (170, 148), (180, 92), (255, 90), (272, 130), (232, 150), (332, 185), (332, 212),
+             (285, 252), (240, 215), (218, 245), (243, 385), (193, 392), (190, 238), (162, 250), (158, 340), (92, 290),
+             (98, 222), (55, 202)],
+            [(328, 60), (355, 48), (422, 55), (418, 0), (480, 0), (482, 20), (445, 55), (492, 60), (480, 92), (455, 90),
+             (478, 112), (462, 150), (428, 115), (418, 248), (384, 248), (400, 115), (370, 172), (332, 132), (385, 95),
+             (330, 95)],
+        ],
+    },
+    "mount-blair": {
+        "art": "blue", "object": "a flag", "crop": (170, 330),
+        "outlines": [[(585, 0), (740, 0), (740, 42), (600, 42), (597, 58), (585, 58)]],
+    },
+    "merino-fields": {
+        "art": "yellow", "object": "a cow", "crop": (210, 380),
+        "outlines": [
+            [(136, 350), (190, 365), (190, 395), (180, 434), (145, 434), (136, 390)],
+            [(200, 362), (240, 360), (265, 350), (298, 370), (290, 410), (212, 410), (200, 395)],
+            [(188, 435), (218, 412), (256, 415), (256, 462), (240, 474), (190, 474)],
+            [(278, 415), (310, 400), (358, 418), (374, 450), (355, 467), (305, 467), (295, 437), (278, 434)],
+        ],
+    },
+    "pyrospokes": {
+        "art": "red", "object": "steam", "crop": (300, 470),
+        "outlines": [[(780, 455), (915, 455), (915, 425), (1070, 405), (1142, 405), (1142, 590), (930, 600),
+                      (890, 598), (850, 582), (780, 582)]],
+        "colour": (222, 155, 184),
+    },
+    "ferris-city": {
+        "art": "purple", "object": "a building", "crop": (260, 420),
+        "outlines": [
+            [(595, 405), (650, 390), (672, 352), (745, 345), (745, 308), (795, 295), (795, 258), (842, 258), (842, 315),
+             (892, 318), (892, 245), (930, 210), (962, 240), (950, 310), (1000, 312), (1005, 296), (1042, 300),
+             (1042, 332), (1088, 332), (1088, 445), (1078, 450), (1068, 502), (1025, 500), (1018, 526), (890, 520),
+             (850, 526), (780, 522), (776, 498), (655, 496), (650, 458), (597, 458)],
+            [(98, 395), (140, 322), (225, 332), (288, 375), (282, 460), (208, 496), (108, 476)],
+            [(366, 392), (410, 372), (462, 382), (458, 425), (430, 436), (370, 422)],
+            [(280, 402), (300, 370), (342, 380), (340, 425), (300, 448), (282, 440)],
+        ],
+        # Stalls, the petrol station, the pylons and the ferris wheel: some people would count them.
+        "unclear": [
+            [(300, 0), (515, 0), (515, 230), (300, 230)], [(538, 210), (742, 210), (742, 345), (538, 345)],
+            [(228, 478), (378, 478), (378, 546), (228, 546)], [(512, 436), (580, 436), (580, 512), (512, 512)],
+            [(660, 160), (740, 160), (740, 350), (660, 350)], [(950, 120), (1022, 120), (1022, 300), (950, 300)],
+        ],
+    },
+}
+
+
+def mask(size, outlines):
+    image = Image.new("L", size, 0)
+    for outline in outlines:
+        ImageDraw.Draw(image).polygon([(x + MARGIN, y + MARGIN) for x, y in outline], fill=1)
+    return np.array(image, dtype=bool)
+
+
+def squares(array, x, y, side):
+    edges = [round(side * i / 3) for i in range(4)]
+    return [array[y + edges[r]:y + edges[r + 1], x + edges[c]:x + edges[c + 1]].mean() for r in range(3) for c in range(3)]
+
+
+def answer(objects, unclear, solid, x, y, side):
+    """The numbers of the squares with the object in them, or None when a square is a judgement call."""
+    covered = squares(objects, x, y, side)
+    if any(ABSENT < share < PRESENT for share in covered):
+        return None
+    if max(covered) < CLEAR or any(share > ABSENT for share in squares(unclear, x, y, side)):
+        return None
+    if solid[y:y + side, x:x + side].mean() < 0.4:
+        return None
+    found = [i + 1 for i, share in enumerate(covered) if share >= PRESENT]
+    return found if 1 <= len(found) <= 6 else None
+
+
+def draw(art, x, y, side):
+    picture = art.crop((x, y, x + side, y + side)).resize((SIZE, SIZE), Image.LANCZOS)
+    pen = ImageDraw.Draw(picture)
+    step = SIZE // 3
+    for i in (1, 2):
+        pen.rectangle((i * step - 3, 0, i * step + 2, SIZE), fill="white")
+        pen.rectangle((0, i * step - 3, SIZE, i * step + 2), fill="white")
+    font = ImageFont.load_default(28)
+    for i in range(9):
+        left, top = (i % 3) * step + 8, (i // 3) * step + 8
+        pen.rounded_rectangle((left, top, left + 36, top + 36), 8, fill="white")
+        pen.text((left + 18, top + 18), str(i + 1), font=font, fill=(40, 28, 60), anchor="mm")
+    return picture
+
+
+def main():
+    rng = random.Random(20261229)
+    PICTURES.mkdir(parents=True, exist_ok=True)
+    for old in PICTURES.glob("*.jpg"):
+        old.unlink()
+
+    lines = ["# Written by bin/bake-drop-captchas. `answer` lists the squares that have the object in them."]
+    for sigil, island in ISLANDS.items():
+        source = Image.open(ROOT / f"public/map3/{island['art']}.webp").convert("RGBA")
+        source = ImageOps.expand(source, MARGIN, (0, 0, 0, 0))
+        solid = np.array(source)[..., 3] > 128
+        art = Image.alpha_composite(Image.new("RGBA", source.size, WATER + (255,)), source).convert("RGB")
+        objects = mask(source.size, island["outlines"]) & solid
+        if "colour" in island:
+            distance = np.abs(np.array(art).astype(int) - island["colour"]).max(axis=2)
+            objects &= distance < 24
+        unclear = mask(source.size, island.get("unclear", [])) & solid & ~objects
+
+        chosen = {}
+        for _ in range(200_000):
+            if len(chosen) == PER_ISLAND:
+                break
+            side = rng.randint(*island["crop"])
+            x, y = rng.randint(0, source.width - side), rng.randint(0, source.height - side)
+            found = answer(objects, unclear, solid, x, y, side)
+            if found and tuple(found) not in chosen:
+                chosen[tuple(found)] = (x, y, side)
+
+        lines.append(f"{sigil}:\n  object: {island['object']}\n  pictures:")
+        for number, (found, crop) in enumerate(chosen.items(), start=1):
+            name = f"{sigil}-{number}.jpg"
+            draw(art, *crop).save(PICTURES / name, quality=82, optimize=True)
+            lines.append(f"    - file: {name}\n      answer: [{', '.join(map(str, found))}]")
+        print(sigil, len(chosen), "pictures")
+    ANSWERS.write_text("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    main()

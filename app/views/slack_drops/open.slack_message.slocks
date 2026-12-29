@@ -1,8 +1,15 @@
 section text, markdown: true
 
-context [
-  mrkdwn_text(drop.huddle? ? "🎧 #{SlackDrop::TAGLINES.sample} (only if you've been in this huddle for over five minutes)" :
-                             "🪙 #{SlackDrop::TAGLINES.sample}")
-]
+fallen = drop.bait_count_text
+note = if drop.huddle?
+         "🎧 #{SlackDrop::TAGLINES.sample} (only if you've been in this huddle for over five minutes)"
+       elsif fallen
+         "🪤 #{fallen}"
+       elsif drop.game
+         "🧩 #{SlackDrop.message(:solve_to_win)}"
+       else
+         "🪙 #{SlackDrop::TAGLINES.sample}"
+       end
+context [ mrkdwn_text(note) ]
 
-actions [ button("Claim #{drop.coins} coins", SlackDrop::CLAIM_ACTION, value: drop.id.to_s, style: "primary") ]
+actions [ button("Claim #{drop.prize_label}", SlackDrop::CLAIM_ACTION, value: drop.id.to_s, style: "primary") ]

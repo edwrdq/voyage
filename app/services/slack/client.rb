@@ -103,6 +103,18 @@ module Slack
       call(:post, "chat.update", **body)
     end
 
+    # Slack's trigger_id works for 3 seconds, so this can't run in a job. Returns the view's id.
+    def open_view(trigger_id:, view:)
+      call(:post, "views.open", trigger_id: trigger_id, view: view).dig("view", "id")
+    end
+
+    # Does nothing when the person has already closed the modal.
+    def update_view(view_id:, view:)
+      call(:post, "views.update", view_id: view_id, view: view)
+    rescue Refused => e
+      raise unless e.code == "not_found"
+    end
+
     # The bot must already be in the channel, with channels:write.invites (groups:write.invites for private ones).
     def invite(channel:, user:)
       call(:post, "conversations.invite", channel: channel, users: user)
