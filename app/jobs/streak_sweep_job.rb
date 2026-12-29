@@ -9,9 +9,9 @@ class StreakSweepJob < ApplicationJob
   HACKATIME_SYNC_HOURS = [ 0, 18, 23 ].freeze
 
   def perform
-    User.in_good_standing.where(aged_out: false)
+    User.in_good_standing
         .merge(User.where("streak_days > 0").or(User.where.not(hackatime_access_token: nil))).find_each do |user|
-      sweep(user)
+      sweep(user) unless user.aged_out?
     rescue StandardError => e
       Rails.logger.warn("[streaks] sweep failed for user #{user.id}: #{e.message}")
       Sentry.capture_exception(e, extra: { user_id: user.id })

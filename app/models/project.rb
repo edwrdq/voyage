@@ -1365,8 +1365,7 @@ class Project < ApplicationRecord
   def owner_must_not_have_aged_out
     return if user.nil? || user.can_start_projects?
 
-    errors.add(:base, "You're over 18, so you can't start new projects. " \
-                      "You can still finish and ship what you've started.")
+    errors.add(:base, user.aged_out_message)
   end
 
   def submissions_must_be_unlocked

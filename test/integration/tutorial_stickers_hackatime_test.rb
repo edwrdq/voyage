@@ -268,6 +268,54 @@ class TutorialStickersHackatimeTest < ActionDispatch::IntegrationTest
     assert order.reload.rejected?
   end
 
+  test "a verified member who isn't eligible is not offered the stickers and can't order them" do
+    @user.update!(ysws_eligible: false, verification_status: "verified")
+
+    get shop_path
+    assert_select ".tutorial-stickers", count: 0
+    save_page("not_eligible_shop")
+
+    order = ShopOrder.place(user: @user, item: @stickers, region: "usa", quantity: 1)
+    assert_not order.persisted?
+    assert_match(/can't order the tutorial stickers/, order.errors.full_messages.to_sentence)
+  end
+
+  test "stickers ordered before the ID check stay on hold when the member turns out not to be eligible" do
+    order = order_stickers
+    @user.update!(ysws_eligible: false, verification_status: "verified")
+    clear_enqueued_jobs
+
+    connect_hackatime
+
+    assert order.reload.on_hold?
+    assert_equal ShopOrder::NOT_ELIGIBLE, order.hold_reason
+    assert(dm_texts.none? { it.include?("placed") })
+    assert(dm_texts.any? { it.include?("on hold") })
+  end
+
+  test "stickers waiting for an ID go on hold when the ID passes but the member isn't eligible" do
+    @user.update!(ysws_eligible: false, verification_status: "pending",
+                  hackatime_user_id: "42", hackatime_access_token: "ht_live")
+    order = order_stickers
+    assert order.awaiting_verification?
+
+    @user.apply_verification!(status: "verified", eligible: false)
+
+    assert order.reload.on_hold?
+    assert_equal ShopOrder::NOT_ELIGIBLE, order.hold_reason
+  end
+
+  test "stickers waiting for an address stay on hold when it arrives for a member who isn't eligible" do
+    @user.update!(address_line_1: nil, hackatime_user_id: "42", hackatime_access_token: "ht_live")
+    order = order_stickers
+    assert_equal ShopOrder::NO_ADDRESS, order.hold_reason
+
+    @user.update!(address_line_1: "1 Crossroads Way", ysws_eligible: false, verification_status: "verified")
+    @user.fill_waiting_addresses!
+
+    assert_equal ShopOrder::NOT_ELIGIBLE, order.reload.hold_reason
+  end
+
   test "a linked member's stickers are placed as before" do
     @user.update!(hackatime_user_id: "42", hackatime_access_token: "ht_live")
 
