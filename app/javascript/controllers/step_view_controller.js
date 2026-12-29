@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 
 // Escape returns to the main card first, and only then leaves the region.
 export default class extends Controller {
-  static targets = ["stop", "view", "stage", "reward"]
+  static targets = ["stop", "view", "stage", "reward", "page", "pageNumber"]
 
   show(event) {
     const { region, index } = event.detail
@@ -27,9 +27,27 @@ export default class extends Controller {
 
     const key = view.dataset.index.split(" ")[0]
     this.viewTargets.forEach((target) => { target.hidden = target !== view })
+    this.openPage(index)
     this.stage(this.selectedPath ?? key)
     this.stopTargets.forEach((stop) => stop.setAttribute("aria-pressed", String(stop.dataset.index === key)))
     view.scrollIntoView({ block: "nearest" })
+  }
+
+  turn({ params: { by } }) {
+    const count = this.pageTargets.length
+    this.showPage((this.pageTargets.findIndex((page) => !page.hidden) + by + count) % count)
+  }
+
+  // A trail node opens the page of its own path, and the fork's stop opens the selected one.
+  openPage(index) {
+    const step = this.pageTargets.findIndex((page) => page.dataset.steps.split(" ").includes(index))
+    const page = step >= 0 ? step : this.pageTargets.findIndex((page) => page.querySelector(":checked"))
+    if (page >= 0) this.showPage(page)
+  }
+
+  showPage(number) {
+    this.pageTargets.forEach((page, index) => { page.hidden = index !== number })
+    this.pageNumberTargets.forEach((target) => { target.textContent = number + 1 })
   }
 
   // The same path has a card in more than one view, so every copy is checked.
