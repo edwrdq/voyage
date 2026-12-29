@@ -5,11 +5,9 @@ note = if drop.huddle?
          "🎧 #{SlackDrop::TAGLINES.sample} (only if you've been in this huddle for over five minutes)"
        elsif fallen
          "🪤 #{fallen}"
-       elsif drop.game
-         "🧩 #{SlackDrop.message(:solve_to_win)}"
-       else
+       elsif drop.game.nil?
          "🪙 #{SlackDrop::TAGLINES.sample}"
        end
-context [ mrkdwn_text(note) ]
+context [ mrkdwn_text(note) ] if note
 
 actions [ button("Claim #{drop.prize_label}", SlackDrop::CLAIM_ACTION, value: drop.id.to_s, style: "primary") ]

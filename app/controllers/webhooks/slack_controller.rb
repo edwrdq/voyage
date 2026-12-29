@@ -104,8 +104,6 @@ module Webhooks
     # Each input's action_id with what was typed or picked.
     def answers(payload)
       payload.dig("view", "state", "values").to_h.values.reduce({}, :merge).transform_values do |input|
-        next input["selected_options"].pluck("value") if input.key?("selected_options")
-
         input["value"] || input.dig("selected_option", "value")
       end
     end

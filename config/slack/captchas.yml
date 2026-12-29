@@ -18,6 +18,10 @@ quicksand-island:
       answer: [1, 2, 3, 4, 5, 7]
     - file: quicksand-island-8.jpg
       answer: [1, 2, 3, 4]
+    - file: quicksand-island-9.jpg
+      answer: []
+    - file: quicksand-island-10.jpg
+      answer: []
 mount-blair:
   object: a flag
   pictures:
@@ -33,6 +37,10 @@ mount-blair:
       answer: [2]
     - file: mount-blair-6.jpg
       answer: [2, 3, 5, 6]
+    - file: mount-blair-7.jpg
+      answer: []
+    - file: mount-blair-8.jpg
+      answer: []
 merino-fields:
   object: a cow
   pictures:
@@ -52,6 +60,10 @@ merino-fields:
       answer: [8, 9]
     - file: merino-fields-8.jpg
       answer: [4, 7, 8]
+    - file: merino-fields-9.jpg
+      answer: []
+    - file: merino-fields-10.jpg
+      answer: []
 pyrospokes:
   object: steam
   pictures:
@@ -69,6 +81,10 @@ pyrospokes:
       answer: [9]
     - file: pyrospokes-7.jpg
       answer: [1, 2, 3, 4, 5, 6]
+    - file: pyrospokes-8.jpg
+      answer: []
+    - file: pyrospokes-9.jpg
+      answer: []
 ferris-city:
   object: a building
   pictures:

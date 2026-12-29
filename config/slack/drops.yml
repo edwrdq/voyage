@@ -75,32 +75,31 @@ claimed_prize:
 games:
   coin_flip:
     intro: "Guess which side the coin will show. Press Heads or Tails."
-    retry: "Wrong side! Have a guess at this fresh flip."
+    retry: "Wrong side! Guess again."
   customs:
     asked: "Are there any %{item} on the luggage list?"
     counted: "How many %{item} are on the luggage list?"
     intro: "Read the luggage list below. Then answer all three questions about it and press submit."
     retry: "Those answers didn't match. Check this new luggage list."
   captcha:
-    intro: "This picture of %{island} is split into 9 numbered squares. Tick every square containing %{object}."
+    intro: "Select all squares with %{object}. If there are none, press Skip."
     retry: "Not quite! Try again with this new picture."
   memory:
     recall: "Now press the three symbols in the order you saw them."
     ready: "I'm ready"
-    intro: "Watch the three symbols for 3 seconds. Once they're hidden, press them back in the same order."
+    intro: "Remember these three symbols."
     retry: "That order wasn't right. Watch these new symbols closely."
   dig:
     first_miss: "Nothing there. Dig another square!"
     warmer: "Warmer! You're closer than your last dig."
     colder: "Colder. You're farther away than your last dig."
     same: "No change. That's exactly as far away as your last dig."
-    intro: "A prize is buried under one of 16 squares and you've got 5 digs. Each miss says if you're warmer or colder than your last dig."
+    intro: "There's %{prize} hidden under one of these 16 squares... You have five guesses to find it."
     retry: "You're out of digs. The prize has been moved to a new square."
 
 messages:
   trap: "mwahahha you fell for my trap"
   won: "You did it! You've won %{prize}."
-  solve_to_win: "The first person to solve the game gets the prize."
   open_failed: "The game window didn't open. Press the button again."
   shell_limit: "You've reached the limit of %{limit} silver shells from drops in 7 days. Try again once older ones are past 7 days."
   boat_limit: "You've already won a message boat from a drop in the last 7 days."
