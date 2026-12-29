@@ -94,10 +94,11 @@
   </article>
 <% end %>
 
-<% path_list = proc do |name, describe| %>
+<% path_list = proc do |name, describe, paged| %>
   <div class="campaign-fork__paths">
-    <% campaign.paths.each do |path| %>
-      <label class="campaign-fork__reply campaign-fork__reply--<%= path_tone(path) %>">
+    <% campaign.paths.each_with_index do |path, index| %>
+      <%= tag.label class: "campaign-fork__reply campaign-fork__reply--#{path_tone(path)}", hidden: paged && index.positive?,
+                    data: (paged ? { step_view_target: "page", steps: campaign.steps_on(path).map(&:id).join(" ") } : {}) do %>
         <input type="radio" name="<%= name %>" value="<%= path.id %>" <%= "required" if name == "path_id" %> class="campaign-fork__radio"
                autocomplete="off" data-action="step-view#preview" data-index="path-<%= path.id %>">
         <span class="campaign-fork__name"><%= path.name %></span>
@@ -115,7 +116,7 @@
         <% if (prizes = path_prizes(path)).any? %>
           <span class="campaign-scene__prizes"><% visuals.(prizes) %></span>
         <% end %>
-      </label>
+      <% end %>
     <% end %>
   </div>
 <% end %>
@@ -207,8 +208,19 @@
       <div class="campaign-scene__view" data-step-view-target="view" data-index="<%= view_index(stop) %>" hidden>
         <% if stop.kind == :fork %>
           <article class="campaign-scene__card">
-            <h3 class="campaign-scene__task">Pick a path</h3>
-            <div class="campaign-fork"><% path_list.("fork_path_#{campaign.id}", false) %></div>
+            <div class="campaign-fork__head">
+              <h3 class="campaign-scene__task">Pick a path</h3>
+              <% if campaign.paths.many? %>
+                <div class="campaign-fork__pager" role="group" aria-label="Paths">
+                  <%= render Ui::ButtonComponent.new(:ghost, size: :icon, icon: :arrow_left, aria: { label: "Previous path" },
+                        data: { action: "step-view#turn", step_view_by_param: -1 }) %>
+                  <span aria-live="polite" aria-atomic="true"><span data-step-view-target="pageNumber">1</span> / <%= campaign.paths.size %></span>
+                  <%= render Ui::ButtonComponent.new(:ghost, size: :icon, icon: :arrow_right, aria: { label: "Next path" },
+                        data: { action: "step-view#turn", step_view_by_param: 1 }) %>
+                </div>
+              <% end %>
+            </div>
+            <div class="campaign-fork"><% path_list.("fork_path_#{campaign.id}", false, true) %></div>
           </article>
         <% else %>
           <% step_card.(stop, false) %>

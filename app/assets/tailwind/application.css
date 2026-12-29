@@ -13900,6 +13900,36 @@
     }
   }
 
+  .campaign-fork__head,
+  .campaign-fork__pager {
+    display: flex;
+    align-items: center;
+  }
+
+  .campaign-fork__head {
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .campaign-fork__pager {
+    flex: none;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink-700);
+  }
+
+  .campaign-fork__pager .key {
+    width: 2.25rem;
+    height: 2.25rem;
+    min-height: 0;
+  }
+
+  .campaign-fork__pager .key__icon {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
   .campaign-fork__legend {
     display: flex;
     align-items: center;
@@ -14007,6 +14037,14 @@
       grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
     }
 
+    .campaign-fork__description {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+    }
+
     .campaign-fork__tasks--icons {
       display: flex;
       flex-wrap: wrap;
@@ -14022,10 +14060,18 @@
     }
   }
 
-  /* A selected path's description also shows in the dialogue. */
+  /* A selected path's full description shows in the dialogue. */
   @media (min-width: 80rem) and (max-height: 48rem) {
     .campaign-fork__description {
       display: none;
+    }
+
+    .campaign-fork__reply {
+      padding-block: 0.375rem;
+    }
+
+    .campaign-scene__box {
+      padding-block: 0.75rem 0.5rem;
     }
   }
 

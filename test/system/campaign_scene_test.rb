@@ -210,8 +210,10 @@ class CampaignSceneSystemTest < ApplicationSystemTestCase
                                            "Help Opal find the owner of the gemstone!",
                               lore: "Oh! That gem you're carrying. Somebody on this pier must be missing it terribly.")
     ferris.steps.create!(position: 1, kind: :ship_project, descriptor: "Ship a project", lore_after: "Three people could own it.")
-    [ "Write back to Mister Anchovy", "Ask around the arcade", "Search the ferris wheel" ].each_with_index do |name, index|
-      path = ferris.paths.create!(name: name, position: index + 1, description: "Somebody there has seen this gem before, I'm sure!")
+    long = "You want to go the long and difficult path, I see... Be warned, this is not for the weak, but your rewards will be bountiful."
+    [ "Write back to Mister Anchovy", "Ask around the arcade", "(HARD) Figure it out yourself" ].each_with_index do |name, index|
+      path = ferris.paths.create!(name: name, position: index + 1,
+                                  description: index == 2 ? long : "Somebody there has seen this gem before, I'm sure!")
       [ [ :leave_guestbook_sticker, "Leave a guestbook sticker" ], [ :ship_project, "Ship a project" ],
         [ :catch_fish, "Catch three fish" ] ].each_with_index do |(kind, descriptor), offset|
         ferris.steps.create!(position: 2 + (index * 4) + offset, kind: kind, descriptor: descriptor, path: path)
@@ -246,6 +248,12 @@ class CampaignSceneSystemTest < ApplicationSystemTestCase
 
         size = ->(property) { page.evaluate_script("document.querySelector('.map-panel:not([hidden]) .campaign-scene').#{property}") }
         assert_operator size.("scrollHeight"), :<=, size.("clientHeight") + 1, "the scene scrolls at #{width}x#{height} (#{stage})"
+        next unless stage == "before_start"
+
+        find("#{paths} .campaign-fork__reply", text: "(HARD)").click
+        assert_selector ".map-panel:not([hidden]) .campaign-scene__line", exact_text: long
+        screenshot "campaign_scene_three_paths_selected_#{width}"
+        assert_operator size.("scrollHeight"), :<=, size.("clientHeight") + 1, "the scene scrolls with a path selected at #{width}x#{height}"
       end
     end
 
@@ -312,14 +320,25 @@ class CampaignSceneSystemTest < ApplicationSystemTestCase
     panel = ".map-panel:not([hidden])"
     assert_selector "#{panel} .campaign-scene__card", text: "Ship a project"
     find("#{panel} .campaign-route__stop[title='Pick a path']").click
-    find("#{panel} .campaign-fork__reply", text: "Weaver").click
+    assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Shepherd"
+    screenshot "campaign_scene_path_first_page"
+    click_button "Next path"
+    assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Weaver"
+    assert_selector "#{panel} .campaign-fork__pager", text: "2 / 2"
     assert_selector "#{panel} .campaign-scene__line", text: "Leave a small mark wherever you go!"
+    assert_selector ".map-trail-frame[data-region='1'] .map-trail__node[aria-label*='Ship for Odile']"
     screenshot "campaign_scene_path_before_fork"
+    click_button "Next path"
+    assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Shepherd"
+    assert_selector "#{panel} .campaign-scene__line", text: "A good flock goes both ways!"
+    click_button "Previous path"
+    assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Weaver"
 
     find("#{panel} .campaign-route__stop[title='Pick a path']").click
     assert_selector "#{panel} .campaign-scene__line", text: "Shearing season's close!"
     find("#{panel} .campaign-route__stop[title='Pick a path']").click
     assert_selector "#{panel} .campaign-scene__line", text: "Leave a small mark wherever you go!"
+    assert_selector "#{panel} .campaign-fork__reply", count: 1, text: "Weaver"
   end
 
   test "a long linear campaign keeps every stop on screen" do
