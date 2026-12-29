@@ -11,12 +11,11 @@ section retrying ? "#{copy["retry"]}\n\n#{intro}" : intro
 image game.picture_url(puzzle),
       "#{game.island_name(puzzle)} under a grid of 9 squares, numbered left to right from the top."
 
-game::SQUARES.each_slice(3) do |row|
-  actions(row.map do |square|
-    selected = picked.include?(square)
-    button(square.to_s, "#{SlackDrop::PLAY_ACTION}_#{square}",
-           value: "#{attempt.round}:#{selected ? game::CLEAR : game::PICK}:#{square}",
-           style: ("primary" if selected),
-           accessibility_label: "Square #{square}#{", selected" if selected}")
-  end)
+squares = game::SQUARES.map do |square|
+  selected = picked.include?(square)
+  button(square.to_s, "#{SlackDrop::PLAY_ACTION}_#{square}",
+         value: "#{attempt.round}:#{selected ? game::CLEAR : game::PICK}:#{square}",
+         style: ("primary" if selected),
+         accessibility_label: "Square #{square}#{", selected" if selected}")
 end
+blocks << slack_button_grid("Squares", squares.each_slice(3))

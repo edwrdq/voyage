@@ -27,6 +27,13 @@ module SlackHelper
 
   def slack_amount(count, noun) = "#{count} #{noun.pluralize(count)}"
 
+  # A modal stretches the buttons of a top-level actions block into two columns. Inside a layout block they
+  # keep their own width, so each row stays on one line.
+  def slack_button_grid(label, rows)
+    { type: "layout", label: label,
+      rows: rows.map { |buttons| { items: [ { block: { type: "actions", elements: buttons } } ] } } }
+  end
+
   def slack_order_summary(order)
     options = order.option_values.any? ? " (#{order.option_values.join(', ')})" : ""
     slack_escape("#{order.quantity} × #{order.item_name}#{options}")

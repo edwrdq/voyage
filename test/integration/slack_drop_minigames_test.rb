@@ -324,7 +324,9 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
 
   # Presses the button whose value ends in `move`.
   def press(view, move, slack_id)
-    button = view["blocks"].flat_map { it["elements"].to_a }.find { it["value"].to_s.split(":").last == move }
+    nested = view["blocks"].flat_map { it["rows"].to_a }.flat_map { it["items"] }.pluck("block")
+    button = (view["blocks"] + nested).flat_map { it["elements"].to_a }
+                                      .find { it["value"].to_s.split(":").last == move }
     post_interaction(type: "block_actions", user: { id: slack_id },
                      view: { id: "V1", private_metadata: view["private_metadata"] },
                      actions: [ button.slice("action_id", "value") ])
