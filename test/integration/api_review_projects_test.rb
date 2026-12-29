@@ -154,6 +154,19 @@ class ApiReviewProjectsTest < ActionDispatch::IntegrationTest
     assert_equal [ "Add files (by [email])" ], response.parsed_body.dig("project", "checks", "results", 0, "evidence")
   end
 
+  test "settings links reviewers, and nobody else, to the MCP setup guide" do
+    guide = "a[href='https://github.com/hackclub/voyage/blob/main/mcp/README.md']"
+
+    sign_in_as create_user
+    get settings_path
+    assert_select guide, count: 0
+
+    sign_in_as @reviewer
+    get settings_path
+    assert_select guide, text: /setup guide/i
+    File.write(Rails.root.join("tmp/screenshots/reviewer_settings.html"), response.body)
+  end
+
   test "drafts and unknown ids are not found" do
     [ create_project.id, 0 ].each do |id|
       get "/api/v1/review/projects/#{id}", headers: auth
