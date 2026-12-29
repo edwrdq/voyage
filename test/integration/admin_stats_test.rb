@@ -246,6 +246,8 @@ class AdminStatsTest < ActionDispatch::IntegrationTest
       rejected = record_ship_hours(create_shipped_project(user: @lapsed), seconds: 90.minutes.to_i)
       record_ship_hours(create_shipped_project(user: @admin), seconds: 20.hours.to_i)
     end
+    # As a snapshot backfilled after the ship.
+    rejected.current_ship_snapshot.update_columns(created_at: Time.utc(2026, 10, 2, 12))
     reviewer = create_reviewer
     travel_to(Time.utc(2026, 10, 3, 12)) do
       approved.approve!(reviewer: reviewer, message: "Nice.", justification: "Checked.",

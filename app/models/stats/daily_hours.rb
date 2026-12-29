@@ -26,7 +26,8 @@ module Stats
       @tracked ||= CodingDay.where(user_id: user_ids, on: filter.starts_on..filter.ends_on).group(:on).sum(:seconds)
     end
 
-    def shipped = @shipped ||= ship_seconds_by(:created_at)
+    # Snapshots backfilled by a migration have its run time as created_at; window_end_at is always the ship time.
+    def shipped = @shipped ||= ship_seconds_by(:window_end_at)
 
     def reviewed = @reviewed ||= ship_seconds_by(:decided_at)
 
