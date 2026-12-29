@@ -82,7 +82,7 @@ games:
     intro: "Read the luggage list below. Then answer all three questions about it and press submit."
     retry: "Those answers didn't match. Check this new luggage list."
   captcha:
-    intro: "This picture of %{island} is split into 9 numbered squares. Tick every square containing %{object}."
+    intro: "Select all squares with %{object}. If there are none, press Skip."
     retry: "Not quite! Try again with this new picture."
   memory:
     recall: "Now press the three symbols in the order you saw them."
@@ -100,7 +100,6 @@ games:
 messages:
   trap: "mwahahha you fell for my trap"
   won: "You did it! You've won %{prize}."
-  solve_to_win: "The first person to solve the game gets the prize."
   open_failed: "The game window didn't open. Press the button again."
   shell_limit: "You've reached the limit of %{limit} silver shells from drops in 7 days. Try again once older ones are past 7 days."
   boat_limit: "You've already won a message boat from a drop in the last 7 days."

@@ -18,7 +18,7 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
 
   test "a coin flip can be retried until it's won, and the winner is paid" do
     drop = make_drop("coins", "coin_flip")
-    assert_includes @posted.last.to_json, "The first person to solve the game gets the prize."
+    assert_equal %w[section actions], @posted.last["blocks"].pluck("type")
 
     claim(drop, "UALICE")
     assert_equal "trigger-UALICE", @opened.last["trigger_id"]
@@ -71,15 +71,40 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     assert_path_exists Rails.public_path.join(path.delete_prefix("/"))
     save_artifact("game_captcha", view)
 
-    submit(view, { "squares" => [] }, "UALICE")
+    deal_captcha(attempt, [ 2, 3 ])
+    2.times { press(view, "1", "UALICE") }
+    assert_equal [ 1 ], attempt.reload.puzzle["picked"], "a double click must not clear the square"
+    assert_equal "Verify", shown_view.dig("submit", "text")
+    save_artifact("game_captcha_picked", shown_view)
+    press(shown_view, "1", "UALICE")
+    assert_empty attempt.reload.puzzle["picked"]
+    assert_equal "Skip", shown_view.dig("submit", "text")
+
+    submit(shown_view, {}, "UALICE")
     retry_view = response.parsed_body["view"]
     assert_includes retry_view.to_json, "Not quite!"
     assert_equal "#{attempt.id}:2", retry_view["private_metadata"]
 
-    submit(view, { "squares" => captcha_answer(attempt.reload) }, "UALICE")
-    assert_nil drop.reload.claimed_at, "an answer sent from the first round must not count in the second"
+    deal_captcha(attempt.reload, [ 2, 3 ])
+    press(view, "3", "UALICE")
+    assert_nil attempt.reload.puzzle["picked"], "a press from the first round must not count in the second"
+    press(retry_view, "3", "UALICE")
+    press(shown_view, "2", "UALICE")
+    submit(view, {}, "UALICE")
+    assert_nil drop.reload.claimed_at, "a window from the first round must not be checked in the second"
 
-    submit(retry_view, { "squares" => captcha_answer(attempt.reload) }, "UALICE")
+    submit(shown_view, {}, "UALICE")
+    assert_equal @alice, drop.reload.claimed_by
+  end
+
+  test "a captcha without the object is won with Skip" do
+    drop = make_drop("coins", "captcha")
+    claim(drop, "UALICE")
+    deal_captcha(drop.attempts.sole, [])
+    assert_equal "Skip", @opened.last.dig("view", "submit", "text")
+
+    submit(@opened.last["view"], {}, "UALICE")
+
     assert_equal @alice, drop.reload.claimed_by
   end
 
@@ -310,7 +335,6 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
       action_id = block.dig("element", "action_id")
       answer = answers.fetch(action_id)
       state = case block.dig("element", "type")
-      when "checkboxes" then { selected_options: answer.map { { value: it.to_s } } }
       when "radio_buttons" then { selected_option: { value: answer } }
       else { value: answer }
       end
@@ -328,8 +352,9 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
       "counted" => packed.fetch(puzzle["counted"]).to_s }
   end
 
-  def captcha_answer(attempt)
-    SlackDrop::Captcha::ISLANDS.dig(attempt.puzzle["island"], "pictures")
-                               .find { it["file"] == attempt.puzzle["file"] }["answer"]
+  # Swaps the dealt picture for a Mount Blair one with this answer.
+  def deal_captcha(attempt, answer)
+    picture = SlackDrop::Captcha::ISLANDS.dig("mount-blair", "pictures").find { it["answer"] == answer }
+    attempt.update!(puzzle: { "island" => "mount-blair", "file" => picture["file"] })
   end
 end

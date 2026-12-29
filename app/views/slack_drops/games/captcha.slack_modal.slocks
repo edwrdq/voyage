@@ -1,12 +1,22 @@
+picked = game.picked(puzzle)
+
 title game::TITLE
 callback SlackDrop::PLAY_ACTION
 private_metadata "#{attempt.id}:#{attempt.round}"
-submit "Submit"
+submit picked.empty? ? "Skip" : "Verify"
 
-intro = format(copy["intro"], object: game.object(puzzle), island: game.island_name(puzzle))
+intro = format(copy["intro"], object: game.object(puzzle))
 section retrying ? "#{copy["retry"]}\n\n#{intro}" : intro
 
 image game.picture_url(puzzle),
       "#{game.island_name(puzzle)} under a grid of 9 squares, numbered left to right from the top."
 
-input "Squares", checkboxes("squares", (1..9).map { |n| option(n.to_s, n.to_s) }), block_id: "#{attempt.round}_squares"
+game::SQUARES.each_slice(3) do |row|
+  actions(row.map do |square|
+    selected = picked.include?(square)
+    button(square.to_s, "#{SlackDrop::PLAY_ACTION}_#{square}",
+           value: "#{attempt.round}:#{selected ? game::CLEAR : game::PICK}:#{square}",
+           style: ("primary" if selected),
+           accessibility_label: "Square #{square}#{", selected" if selected}")
+  end)
+end

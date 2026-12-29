@@ -21,6 +21,7 @@ ANSWERS = ROOT / "config/slack/captchas.yml"
 WATER = (143, 208, 232)
 SIZE = 540
 PER_ISLAND = 8
+WITHOUT_OBJECT = 2
 # Share of a square the object has to cover to count, and the most it may cover to not count.
 PRESENT = 0.2
 ABSENT = 0.0002
@@ -106,6 +107,23 @@ def answer(objects, unclear, solid, x, y, side):
     return found if 1 <= len(found) <= 6 else None
 
 
+def without_object(objects, unclear, solid, island, seed):
+    """Crops that show plenty of land and none of the object, for the captchas where Skip is right."""
+    rng = random.Random(seed)
+    crops = []
+    for _ in range(200_000):
+        if len(crops) == WITHOUT_OBJECT:
+            break
+        side = rng.randint(*island["crop"])
+        x, y = rng.randint(0, solid.shape[1] - side), rng.randint(0, solid.shape[0] - side)
+        area = np.s_[y:y + side, x:x + side]
+        if objects[area].any() or unclear[area].any() or solid[area].mean() < 0.6:
+            continue
+        if all(max(abs(x - other[0]), abs(y - other[1])) > side / 3 for other in crops):
+            crops.append((x, y, side))
+    return crops
+
+
 def draw(art, x, y, side):
     picture = art.crop((x, y, x + side, y + side)).resize((SIZE, SIZE), Image.LANCZOS)
     pen = ImageDraw.Draw(picture)
@@ -150,11 +168,12 @@ def main():
                 chosen[tuple(found)] = (x, y, side)
 
         lines.append(f"{sigil}:\n  object: {island['object']}\n  pictures:")
-        for number, (found, crop) in enumerate(chosen.items(), start=1):
+        empty = [((), crop) for crop in without_object(objects, unclear, solid, island, sigil)]
+        for number, (found, crop) in enumerate([*chosen.items(), *empty], start=1):
             name = f"{sigil}-{number}.jpg"
             draw(art, *crop).save(PICTURES / name, quality=82, optimize=True)
             lines.append(f"    - file: {name}\n      answer: [{', '.join(map(str, found))}]")
-        print(sigil, len(chosen), "pictures")
+        print(sigil, len(chosen), "pictures with the object,", len(empty), "without")
     ANSWERS.write_text("\n".join(lines) + "\n")
 
 
