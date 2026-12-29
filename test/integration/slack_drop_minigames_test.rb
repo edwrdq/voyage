@@ -142,6 +142,7 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     claim(drop, "UALICE")
     attempt = drop.attempts.sole
     attempt.update!(puzzle: { "treasure" => 0, "dug" => [] })
+    assert_includes shown_text, "There's a message boat hidden"
 
     press(shown_view, "15", "UALICE")
     assert_includes shown_text, "Nothing there."
