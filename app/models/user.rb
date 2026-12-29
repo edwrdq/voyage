@@ -316,6 +316,12 @@ class User < ApplicationRecord
 
     held = shop_orders.on_hold.where(hold_reason: [ SUSPENDED_HOLD_REASON, HACKATIME_HOLD_REASON ], held_by_id: nil)
     held.to_a.count do |order|
+      if order.approved_at.nil? && (reason = order.eligibility_hold_reason)
+        order.update!(hold_reason: reason)
+        ShopTransactionJob.perform_later(order.id)
+        next false
+      end
+
       order.release!(actor: actor, announce: announce).tap { |done| ShopTransactionJob.perform_later(order.id) if done }
     end
   end
@@ -593,7 +599,8 @@ class User < ApplicationRecord
   # One pinned Hackatime prompt from the tutorial stickers step (ordered or skipped) until a working token is saved.
   def sync_hackatime_notice!
     notice = notifications.hackatime.first
-    return notice&.destroy if hackatime_connected? || !tutorial_reward_used?
+    # Connecting doesn't release the stickers of a member who isn't eligible for them.
+    return notice&.destroy if hackatime_connected? || !tutorial_reward_used? || verified_ineligible?
 
     text = hackatime_notice_text
     if notice

@@ -316,6 +316,27 @@ class TutorialStickersHackatimeTest < ActionDispatch::IntegrationTest
     assert_equal ShopOrder::NOT_ELIGIBLE, order.reload.hold_reason
   end
 
+  test "a lifted ban keeps the stickers on hold for a member who isn't eligible" do
+    order = order_stickers
+    connect_hackatime(trust_level: "red")
+    assert_equal User::HACKATIME_HOLD_REASON, order.reload.hold_reason
+
+    @user.reload.update!(ysws_eligible: false, verification_status: "verified")
+    @user.record_hackatime_trust!("blue")
+
+    assert order.reload.on_hold?
+    assert_equal ShopOrder::NOT_ELIGIBLE, order.hold_reason
+  end
+
+  test "the Hackatime notice is removed at sign-in once the member turns out not to be eligible" do
+    order_stickers
+    assert @user.notifications.hackatime.exists?
+
+    sign_in_as @user, verification_status: "verified", ysws_eligible: false
+
+    assert_not @user.notifications.hackatime.exists?
+  end
+
   test "a linked member's stickers are placed as before" do
     @user.update!(hackatime_user_id: "42", hackatime_access_token: "ht_live")
 
