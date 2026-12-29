@@ -12,37 +12,26 @@
   <% else %>
     <% untagged = @result.timelapses.count { |t| @window&.cover?(t.created_at) && !@classifications.key?(t.id) } %>
     <div id="review-lapses-untagged"><%= render "review/lapses/untagged", count: untagged %></div>
-    <ol class="review-lapses">
-      <% @result.timelapses.each do |timelapse| %>
-        <li class="review-lapses__item plate plate--sunken">
-          <% if timelapse.processing? %>
-            <div class="review-lapses__pending">Still processing on Lapse.</div>
-          <% else %>
-            <video src="<%= timelapse.playback_url %>" controls preload="metadata"
-                   <%= tag.attributes(poster: timelapse.thumbnail_url) if timelapse.thumbnail_url %>
-                   class="review-lapses__video"></video>
+    <% if @current.any? %>
+      <ol class="review-lapses">
+        <% @current.each do |timelapse| %>
+          <%= render "review/lapses/timelapse", timelapse: timelapse, project: @project, window: @window,
+                attached: @attached[timelapse.id], classification: @classifications[timelapse.id] %>
+        <% end %>
+      </ol>
+    <% end %>
+    <% if @earlier.any? %>
+      <details class="<%= "mt-4" if @current.any? %>">
+        <summary class="caps-label cursor-pointer hover:text-ink-900 focus-visible:text-ink-900">
+          Before Voyage (<%= @earlier.size %>)
+        </summary>
+        <ol class="review-lapses mt-3">
+          <% @earlier.each do |timelapse| %>
+            <%= render "review/lapses/timelapse", timelapse: timelapse, project: @project, window: @window,
+                  attached: @attached[timelapse.id], classification: @classifications[timelapse.id] %>
           <% end %>
-          <div class="review-lapses__meta">
-            <p class="font-semibold"><%= timelapse.name.presence || "Untitled timelapse" %></p>
-            <p class="text-xs text-ink-500">
-              <time datetime="<%= timelapse.created_at.iso8601 %>"><%= short_date(timelapse.created_at) %></time>
-              · <%= distance_of_time_in_words(timelapse.duration.seconds) %>
-              <% if timelapse.hackatime_project.present? %>· <%= timelapse.hackatime_project %><% end %>
-              <% if timelapse.visibility == "UNLISTED" %>· unlisted<% end %>
-            </p>
-            <% if (attached = @attached[timelapse.id]) %>
-              <p class="text-xs font-semibold text-green-700">
-                On the devlog from <%= short_date(attached.devlog.created_at) %><%= " (another project)" if attached.devlog.project_id != @project.id %>
-              </p>
-            <% else %>
-              <p class="text-xs text-ink-500">Not on a devlog</p>
-            <% end %>
-            <%= link_to "Open on Lapse ↗", timelapse.url, target: "_blank", rel: "noopener", class: "link text-xs" %>
-            <%= render "review/lapses/tags", project: @project, timelapse: timelapse,
-                  classification: @classifications[timelapse.id], window: @window %>
-          </div>
-        </li>
-      <% end %>
-    </ol>
+        </ol>
+      </details>
+    <% end %>
   <% end %>
 <% end %>

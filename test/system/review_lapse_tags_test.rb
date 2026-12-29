@@ -34,4 +34,35 @@ class ReviewLapseTagsSystemTest < ApplicationSystemTestCase
     assert_text "5.71h"
     screenshot "review_art_time"
   end
+
+  test "timelapses from before the start date are collapsed and can still be tagged" do
+    @project.user.update!(hackatime_start_on: 5.days.ago.to_date)
+    stub_lapse_project_timelapses([ [ "tl-new", "Soldering", 1.day.ago ], [ "tl-old", "First sketch", 20.days.ago ] ]
+      .map do |id, name, at|
+        { id: id, name: name, createdAt: at.to_f * 1000, visibility: "PUBLIC", duration: 3600,
+          playbackUrl: "https://cdn.lapse.example/#{id}.mp4", thumbnailUrl: nil,
+          private: { hackatimeProject: "alpha" } }
+      end)
+
+    visit review_project_path(@project)
+    click_on "Lapses"
+    assert_text "Tag 1 timelapse from this ship before approving."
+    assert_text "Soldering"
+    assert_no_text "First sketch"
+    screenshot "review_lapses_before_voyage_closed"
+
+    find("summary", text: /Before Voyage \(1\)/i).click
+    within(".review-lapses__item", text: "First sketch") do
+      click_on "Hardware"
+      assert_selector "button[aria-pressed=true]", text: "Hardware"
+    end
+    screenshot "review_lapses_before_voyage_open"
+
+    # The start date moved past a timelapse that this ship still needs tagged.
+    @project.user.update!(hackatime_start_on: Date.current)
+    visit review_project_path(@project)
+    click_on "Lapses"
+    assert_text "Soldering"
+    assert_no_text "First sketch"
+  end
 end
