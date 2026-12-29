@@ -8,7 +8,8 @@ class SlackDrop < ApplicationRecord
   CLAIM_ACTION = "claim_drop"
   # Game buttons add a suffix, because Slack needs every action_id in a view to be different.
   PLAY_ACTION = "play_drop"
-  # Percentages for message drops. Huddle drops are always coins without a game.
+  # Percentages for message drops while the slack_drop_games flag is on. Without it, and in huddles, a drop is
+  # always coins without a game.
   PRIZE_ODDS = { "coins" => 50, "shells" => 25, "bait" => 17, "message_boat" => 7, "gem" => 1 }.freeze
   FAIRGROUNDS_PRIZES = %w[shells message_boat].freeze
   # Nil is a plain claim button.
@@ -136,8 +137,12 @@ class SlackDrop < ApplicationRecord
       setting.lock!
       next if messages.where("created_at > ?", MESSAGE_DROP_COOLDOWN.ago).exists?
 
-      prize = roll_prize
-      create!(kind: :messages, channel_id: channel_id, prize: prize, game: roll_game(prize),
+      prize, game = "coins", nil
+      if Flipper.enabled?(:slack_drop_games)
+        prize = roll_prize
+        game = roll_game(prize)
+      end
+      create!(kind: :messages, channel_id: channel_id, prize: prize, game: game,
               coins: %w[coins bait].include?(prize) ? COINS : 0,
               shells: prize == "shells" ? rand(SHELLS) : 0)
     end

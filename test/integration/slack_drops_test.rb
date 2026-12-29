@@ -274,12 +274,13 @@ class SlackDropsTest < ActionDispatch::IntegrationTest
         post_event(message_event(user: "UBOB", ts: "1700000200.000010", channel: "COTHER"))
         assert_empty SlackDrop.all
 
-        with_prize("coins") { post_event(message_event(user: "UBOB", ts: "1700000200.000011")) }
+        with_prize("gem", "dig") { post_event(message_event(user: "UBOB", ts: "1700000200.000011")) }
         assert_equal 3, rolls.size
       end
     end
 
     drop = SlackDrop.messages.sole
+    assert_equal [ "coins", nil, 2 ], [ drop.prize, drop.game, drop.coins ], "only coins drop while slack_drop_games is off"
     assert_nil drop.thread_ts
     assert_nil @posted.last["thread_ts"]
     assert_predicate drop.message_ts, :present?

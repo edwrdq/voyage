@@ -7,7 +7,8 @@ if puzzle["hidden"]
   section copy["recall"]
   header((pressed + [ "▫️" ] * (game::LENGTH - pressed.size)).join(" "))
   actions(game::SYMBOLS.map do |key, emoji|
-    button(emoji, "#{SlackDrop::PLAY_ACTION}_#{key}", value: "#{attempt.round}:#{key}", accessibility_label: key)
+    button(emoji, "#{SlackDrop::PLAY_ACTION}_#{key}", value: "#{attempt.round}:#{pressed.size}:#{key}",
+           accessibility_label: key)
   end)
 else
   section retrying ? copy["retry"] : copy["intro"]

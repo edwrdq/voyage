@@ -12,11 +12,13 @@ class SlackDrop
 
     def self.deal = { "symbols" => Array.new(LENGTH) { SYMBOLS.keys.sample }, "pressed" => [], "hidden" => false }
 
+    # A symbol's move is "position:symbol", so a double click can't fill two positions.
     def self.play(puzzle, move)
+      position, symbol = move.to_s.split(":", 2)
       if move == HIDE
         puzzle["hidden"] = true
-      elsif puzzle["hidden"] && SYMBOLS.key?(move)
-        puzzle["pressed"] << move
+      elsif puzzle["hidden"] && SYMBOLS.key?(symbol) && position == puzzle["pressed"].size.to_s
+        puzzle["pressed"] << symbol
       end
       return :playing if puzzle["pressed"].size < LENGTH
 

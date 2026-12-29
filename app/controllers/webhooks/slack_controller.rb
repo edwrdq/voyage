@@ -62,7 +62,7 @@ module Webhooks
 
     def open_game(drop, payload)
       attempt = SlackDropAttempt.start!(drop, payload.dig("user", "id"))
-      view_id = Slack::Client.new.open_view(trigger_id: payload["trigger_id"], view: attempt.view)
+      view_id = interaction_client.open_view(trigger_id: payload["trigger_id"], view: attempt.view)
       hide_symbols_later(attempt, view_id)
       nil
     rescue Slack::Client::Error => e
@@ -78,11 +78,13 @@ module Webhooks
 
       round, move = value.split(":", 2)
       view = attempt.play(round.to_i, move)
-      Slack::Client.new.update_view(view_id: view_id, view: view)
+      interaction_client.update_view(view_id: view_id, view: view)
       hide_symbols_later(attempt, view_id) if attempt.round != round.to_i
     rescue Slack::Client::Error => e
       Rails.logger.warn("[slack] game view #{view_id} didn't update: #{e.message}")
     end
+
+    def interaction_client = Slack::Client.new(timeout: Slack::Client::INTERACTION_TIMEOUT)
 
     def submit_answers(payload)
       return if payload.dig("view", "callback_id") != SlackDrop::PLAY_ACTION

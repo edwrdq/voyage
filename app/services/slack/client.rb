@@ -35,7 +35,11 @@ module Slack
 
     def self.configured? = Rails.application.config.slack.token.present?
 
-    def initialize(token: nil, base_url: nil)
+    # Slack shows an error when a button press isn't answered within 3 seconds.
+    INTERACTION_TIMEOUT = 2
+
+    def initialize(token: nil, base_url: nil, timeout: nil)
+      @timeout = timeout
       @token = token || Rails.application.config.slack.token
       raise NotConfigured, "no Slack bot token" if @token.blank?
 
@@ -183,7 +187,9 @@ module Slack
     def retry_after(response) = super(response, default: DEFAULT_RETRY_AFTER)
 
     def connection
-      @connection ||= build_json_connection(url: @base_url, token: @token)
+      @connection ||= build_json_connection(url: @base_url, token: @token).tap do |connection|
+        connection.options.timeout = connection.options.open_timeout = @timeout if @timeout
+      end
     end
   end
 end

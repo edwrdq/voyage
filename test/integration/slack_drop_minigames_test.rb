@@ -6,7 +6,10 @@ require "support/slack_drop_steps"
 class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
   include SlackDropSteps
 
+  teardown { Flipper.disable(:slack_drop_games) }
+
   setup do
+    Flipper.enable(:slack_drop_games)
     @opened = record_requests("views.open", view: { id: "V1" })
     @view_updates = record_requests("views.update")
     @alice = create_user(slack_id: "UALICE")
@@ -94,7 +97,10 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     save_artifact("game_memory_hidden", shown_view)
 
     wrong = SlackDrop::Memory::SYMBOLS.keys.without(attempt.reload.puzzle["symbols"].first).first
-    3.times { press(shown_view, wrong, "UALICE") }
+    unpressed_view = shown_view
+    2.times { press(unpressed_view, wrong, "UALICE") }
+    assert_equal [ wrong ], attempt.reload.puzzle["pressed"], "a double click must count once"
+    2.times { press(shown_view, wrong, "UALICE") }
     assert_includes shown_text, "That order wasn't right"
     assert_enqueued_with(job: SlackDropHideSymbolsJob, args: [ attempt.id, 2, "V1" ])
 
