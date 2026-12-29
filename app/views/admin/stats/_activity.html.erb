@@ -37,3 +37,14 @@
                   { label: "Coded 15m+", values: o[:daily].map { |d| d[:coders] }, tone: :green },
                   { label: "Signups", values: o[:daily].map { |d| d[:signups] }, tone: :gold } ]) %>
 <% end %>
+
+<%= render Ui::PanelComponent.new(title: "Hours each day", class: "mt-4", accent: :gold, dense: true) do %>
+  <%= render Ui::LineChartComponent.new(
+        id: "hours-chart",
+        title: "Hours tracked, shipped and reviewed each day",
+        x_labels: @daily_hours.map { |d| d[:on].strftime("%-d %b") },
+        format: method(:stat_hours),
+        series: [ { label: "Tracked", values: @daily_hours.map { |d| d[:tracked] }, tone: :sky },
+                  { label: "Shipped", values: @daily_hours.map { |d| d[:shipped] }, tone: :gold },
+                  { label: "Reviewed", values: @daily_hours.map { |d| d[:reviewed] }, tone: :grape } ]) %>
+<% end %>

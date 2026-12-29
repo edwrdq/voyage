@@ -5,6 +5,8 @@ module StatsHelper
 
   def stat_duration(seconds) = seconds < 3600 ? "#{(seconds / 60.0).round}m" : "#{(seconds / 3600.0).round(1)}h"
 
+  def stat_hours(hours) = number_with_precision(hours, precision: 1, strip_insignificant_zeros: true, delimiter: ",")
+
   def stat_delta(figure)
     return "no earlier data" if figure.change.nil?
 

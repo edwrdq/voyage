@@ -14966,6 +14966,7 @@
     .key--sm { min-height: 2.75rem; }
 
     .project-links .key--icon,
+    .review-summary__facts .key--icon,
     .card-swatch,
     .frame-swatch {
       width: 2.75rem;
@@ -14987,6 +14988,11 @@
       margin-block: -0.7rem;
     }
 
+    .plate__head a.link {
+      padding-block: 0.7rem;
+      margin-block: -0.7rem;
+    }
+
     .doc-nav__link,
     button.chip,
     a.chip--lg,
@@ -14996,6 +15002,12 @@
       min-height: 2.75rem;
     }
 
+    .feed-card__title {
+      padding-top: 1.05rem;
+      margin-top: -1.05rem;
+    }
+
+    .ship-note-edit > summary,
     summary.link,
     summary.caps-label {
       padding-block: 0.7rem;
