@@ -170,6 +170,8 @@ class Project < ApplicationRecord
   # Approved by a reviewer but the integrity check hasn't released the reward yet; a reship now would drop that round.
   def awaiting_release? = approved? && !reward_released?
 
+  def awaiting_fraud_check? = awaiting_release? && (integrity_unchecked? || integrity_pending?)
+
   def coins_awaiting_check
     return 0 unless awaiting_release?
 

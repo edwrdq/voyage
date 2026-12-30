@@ -115,18 +115,22 @@
 
   <%= render "review/projects/queue_summary", summary: @summary if @summary %>
 
-  <% if @mine.present? %>
-    <section class="border-b border-ink-200 p-4" data-section="mine" aria-labelledby="review-mine">
-      <h2 id="review-mine" class="caps-label mb-2">Yours</h2>
+  <% { "mine" => [ "Yours", @mine ], "admin-review" => [ "Waiting on admin review", @admin_review ] }.each do |key, (heading, projects)| %>
+    <% next if projects.blank? || !@projects.first_page? %>
+    <section class="border-b border-ink-200 p-4" data-section="<%= key %>" aria-labelledby="review-<%= key %>">
+      <h2 id="review-<%= key %>" class="caps-label mb-2"><%= heading %></h2>
       <% if gallery %>
-        <%= render "review/projects/cards", projects: @mine, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+        <%= render "review/projects/cards", projects: projects, waiting: waiting, group: @group, reship_ids: @reship_ids %>
       <% else %>
-        <%= render "review/projects/table", projects: @mine, waiting: false, group: @group, reship_ids: @reship_ids %>
+        <%= render "review/projects/table", projects: projects, waiting: false, group: @group, reship_ids: @reship_ids %>
       <% end %>
     </section>
   <% end %>
 
-  <% if @projects.empty? && @mine.blank? %>
+  <% if @admin_review.present? && @projects.any? %>
+    <h2 class="caps-label px-4 pt-4">Others</h2>
+  <% end %>
+  <% if @projects.empty? && @mine.blank? && @admin_review.blank? %>
     <% clear = { "waiting" => "The queue is clear", "flagged" => "Nothing is flagged",
                  "rejected" => "Nothing is rejected", "approved" => "Nothing is approved yet",
                  "reviewed" => "You haven't reviewed anything yet" } %>
