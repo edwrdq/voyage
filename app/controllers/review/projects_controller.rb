@@ -37,13 +37,14 @@ module Review
         claimed_last = Arel.sql(claimed_by_other_sql)
         @summary = queue_summary(filtered.where(id: waiting.select(:id)).or(filtered.where(id: handed_over)))
       elsif @list == "flagged"
-        # Approved by a reviewer and answered by the fraud check, so only an admin's decision is left.
-        admin_review = flagged.awaiting_release.where.not(integrity_status: %i[unchecked pending])
+        # Only an admin's decision is left on these.
+        admin_review = flagged.awaiting_admin_release
         @admin_review = arranged(admin_review).to_a
         lists["flagged"] = lists["flagged"].where.not(id: admin_review.select(:id))
       end
       @projects = paginate(arranged(lists[@list], after_group: claimed_last))
       @reship_ids = reship_ids(@projects, @mine.to_a, @admin_review.to_a)
+      @flag_reasons = @list == "flagged" ? Project.flag_reasons([ *@admin_review, *@projects ]) : {}
       returns = ReviewReturn.open.newest_first.joins(:hour_review)
                             .where(hour_reviews: { reviewer_id: current_user.id })
                             .includes(hour_review: :project_including_deleted).to_a

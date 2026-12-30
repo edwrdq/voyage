@@ -250,6 +250,8 @@ class TelescreenDeflateTest < ActionDispatch::IntegrationTest
     post_outcome(result: "pass_with_deduction", hours: 4, at: "2026-12-10T11:00:00Z")
 
     assert_equal 6 * 3600, @project.proposed_deduction_seconds
+    assert_equal 1, @project.reload.flag_reasons.size
+    assert_match(/4/, @project.flag_reasons.first.body)
   end
 
   test "no field key configured means no hold" do

@@ -1,4 +1,4 @@
-<%# locals: (projects:, waiting:, group: nil, reship_ids: Set.new) %>
+<%# locals: (projects:, waiting:, group: nil, reship_ids: Set.new, flag_reasons: {}) %>
 <% review_groups(projects, group, reship_ids).each do |cards| %>
   <% if group %>
     <h3 class="caps-label mt-5 mb-2 first:mt-0"><%= review_group_label(cards.first, group, reship_ids) %></h3>
@@ -16,6 +16,7 @@
           <% if project.description.present? %>
             <p class="mt-1 text-xs text-ink-700"><%= truncate(project.description, length: 100) %></p>
           <% end %>
+          <%= render "review/projects/flag_reasons", project: project, reasons: flag_reasons.fetch(project.id, []), length: 200 %>
           <p class="mt-1 text-xs text-ink-500"><%= pluralize(project.hackatime_links.size, "linked project") %></p>
           <% if others.any? %>
             <p class="mt-1 text-xs text-ink-500">Tagged for <%= others.map(&:display_name).to_sentence %></p>

@@ -120,9 +120,11 @@
     <section class="border-b border-ink-200 p-4" data-section="<%= key %>" aria-labelledby="review-<%= key %>">
       <h2 id="review-<%= key %>" class="caps-label mb-2"><%= heading %></h2>
       <% if gallery %>
-        <%= render "review/projects/cards", projects: projects, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+        <%= render "review/projects/cards", projects: projects, waiting: waiting, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
       <% else %>
-        <%= render "review/projects/table", projects: projects, waiting: false, group: @group, reship_ids: @reship_ids %>
+        <%= render "review/projects/table", projects: projects, waiting: false, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
       <% end %>
     </section>
   <% end %>
@@ -140,7 +142,8 @@
     </div>
   <% elsif @projects.any? && gallery %>
     <div class="p-4" data-section="queue">
-      <%= render "review/projects/cards", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+      <%= render "review/projects/cards", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
     </div>
   <% elsif @projects.any? %>
     <div data-section="queue" <%= tag.attributes(data: { controller: "bulk-select" }) if waiting %>>
@@ -160,7 +163,8 @@
           </span>
         <% end %>
       <% end %>
-      <%= render "review/projects/table", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+      <%= render "review/projects/table", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
     </div>
   <% end %>
 <% end %>

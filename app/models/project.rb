@@ -75,6 +75,14 @@ class Project < ApplicationRecord
   scope :not_assigned_to, ->(user) { where.not(id: ProjectAssignment.where(reviewer_id: user.id).select(:project_id)) }
   scope :reviewed, -> { where(status: [ :approved, :rejected ]) }
   scope :awaiting_release, -> { approved.where(released_at: nil) }
+  scope :integrity_unsent, lambda {
+    integrity_unchecked.where(ProjectEvent.unsent_integrity_checks.where("project_events.project_id = projects.id")
+                                          .where("project_events.created_at >= projects.shipped_at").arel.exists)
+  }
+  # Approved by a reviewer, and the fraud check has either finished or couldn't be sent.
+  scope :awaiting_admin_release, lambda {
+    awaiting_release.where.not(integrity_status: %i[unchecked pending]).or(awaiting_release.integrity_unsent)
+  }
   scope :could_not_review_undecided, -> { integrity_could_not_review.submitted.or(integrity_could_not_review.awaiting_release) }
   scope :claimable_by, lambda { |user|
     where("projects.claimed_by_id IS NULL OR projects.claimed_by_id = ? OR projects.claimed_until < ?",
@@ -170,7 +178,13 @@ class Project < ApplicationRecord
   # Approved by a reviewer but the integrity check hasn't released the reward yet; a reship now would drop that round.
   def awaiting_release? = approved? && !reward_released?
 
-  def awaiting_fraud_check? = awaiting_release? && (integrity_unchecked? || integrity_pending?)
+  def awaiting_fraud_check?
+    awaiting_release? && (integrity_pending? || (integrity_unchecked? && !integrity_unsent?))
+  end
+
+  def integrity_unsent?
+    integrity_unchecked? && events.unsent_integrity_checks.exists?(created_at: shipped_at..)
+  end
 
   def coins_awaiting_check
     return 0 unless awaiting_release?
@@ -993,6 +1007,47 @@ class Project < ApplicationRecord
   end
 
   def retaggable_by?(user) = !flagged? || !!user&.admin?
+
+  # The events that explain each project's flag, by project id, loaded together for a list.
+  def self.flag_reasons(projects)
+    flagged = projects.select(&:flagged?)
+    notes = ProjectEvent.internal.where(project_id: flagged.map(&:id))
+    notes = notes.flagged.or(notes.commented.where(actor_id: nil)).includes(:actor).order(:id).group_by(&:project_id)
+    flagged.to_h { |project| [ project.id, project.flag_reasons_in(notes.fetch(project.id, [])) ] }
+  end
+
+  def flag_reasons = self.class.flag_reasons([ self ]).fetch(id, [])
+
+  # The newest note of each kind, so a corrected fraud result replaces the one before it.
+  def flag_reasons_in(notes)
+    flag = notes.reverse.find(&:flagged?)
+    notes.select { |note| note == flag || explains_flag?(note, flag) }
+         .reverse.uniq { |note| flag_kind(note) || note.id }.reverse
+  end
+
+  def flag_reason_outdated?(note)
+    note.created_at < shipped_at || (note.unsent_integrity_check? && !integrity_unchecked?)
+  end
+
+  # A project that was already flagged gets a comment instead of a second flag.
+  private def explains_flag?(note, flag)
+    kind = flag_kind(note)
+    return false if kind.nil? || flag_reason_outdated?(note)
+    return true if kind == :unsent
+    return false unless flag && note.commented? && note.id > flag.id
+
+    case kind
+    when DEDUCTION_FLAG then integrity_deduction_pending?
+    when COULD_NOT_REVIEW_FLAG then integrity_could_not_review?
+    else true
+    end
+  end
+
+  private def flag_kind(note)
+    return :unsent if note.unsent_integrity_check?
+
+    [ DEDUCTION_FLAG, COULD_NOT_REVIEW_FLAG, APPROVED_ELSEWHERE_FLAG ].find { |detail| note.details&.dig(detail) }
+  end
 
   def flag!(actor:, body:, details: nil)
     event = ProjectEvent.new(project: self, actor: actor, kind: :flagged,

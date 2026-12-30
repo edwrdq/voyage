@@ -85,7 +85,7 @@ module Fraud
       skip(reason)
       return nil unless project.integrity_unchecked?
 
-      body = "The integrity check could not be sent: #{reason}. Check it by hand, then release the reward or revert."
+      body = "#{ProjectEvent::UNSENT_INTEGRITY_CHECK}: #{reason}. Check it by hand, then release the reward or revert."
       if !project.flagged?
         project.flag!(actor: nil, body: body)
       elsif project.events.where(kind: %i[flagged commented], body: body, created_at: project.shipped_at..).none?
