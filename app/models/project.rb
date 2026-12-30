@@ -643,7 +643,6 @@ class Project < ApplicationRecord
   def apply_integrity!(passed:)
     undo_failed_integrity_rejection! unless integrity_failed?
     lower_outdated_integrity_flag!
-    user.release_unreviewed_integrity_holds! if passed
 
     if integrity_deduction_pending?
       withhold_reward!(reason: deduction_hours_missing? ? "Telescreen proposed a deduction without giving the hours." :
@@ -670,6 +669,7 @@ class Project < ApplicationRecord
       withhold_reward!(reason: "The integrity check did not pass after the reward was paid.")
       flag_for_failed_integrity!
     end
+    user.release_unreviewed_integrity_holds! if passed
   end
 
   # Members read this, so it never includes Telescreen's reason.
@@ -704,7 +704,7 @@ class Project < ApplicationRecord
       AdminAction.record(actor: actor, target: self, action: "project.release",
                          changes: { "reason" => reason, "integrity_status" => integrity_status })
     end
-    user.release_unreviewed_integrity_holds!(actor: actor) if released && integrity_could_not_review?
+    user.release_unreviewed_integrity_holds!(actor: actor) if released
     released
   end
 

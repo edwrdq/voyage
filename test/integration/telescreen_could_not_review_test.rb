@@ -143,14 +143,21 @@ class TelescreenCouldNotReviewTest < ActionDispatch::IntegrationTest
     assert order.reload.placed?
   end
 
-  test "a reverted outcome lowers the flag and leaves the check pending" do
+  test "a reverted outcome lowers the flag and leaves the check pending until an admin releases it" do
     approve!
+    order = order!
     post_outcome
     post fraud_webhook_path, params: { event: "outcome.cleared", projectId: "ts-1", clearedAt: "2026-12-10T11:00:00Z" },
                              as: :json
 
     assert @project.reload.integrity_pending?
     assert_not @project.flagged?
+    assert order.reload.on_hold?
+
+    sign_in_as @admin
+    post release_admin_project_path(@project), params: { reason: "Checked the repo by hand." }
+    assert @project.reload.reward_released?
+    assert order.reload.placed?
   end
 
   test "a fraud result after could_not_review still rejects permanently, and the reverse undoes it" do
