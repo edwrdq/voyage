@@ -54,6 +54,17 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Approved, awaiting admin"
     assert_includes response.body, "Its reward will be released after admin review."
     assert_not_includes response.body, "The fraud check is by hand"
+    assert_not_includes response.body, "Coins will be released after the fraud check."
+  end
+
+  test "the owner of a project still in its fraud check is told coins come after it" do
+    project = approved("Pending")
+
+    sign_in_as project.user
+    get project_path(project)
+
+    assert_includes response.body, "Approved, awaiting fraud check"
+    assert_includes response.body, "Coins will be released after the fraud check."
   end
 
   private
