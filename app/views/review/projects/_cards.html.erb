@@ -16,7 +16,7 @@
           <% if project.description.present? %>
             <p class="mt-1 text-xs text-ink-700"><%= truncate(project.description, length: 100) %></p>
           <% end %>
-          <%= render "review/projects/flag_reasons", reasons: flag_reasons.fetch(project.id, []), length: 200 %>
+          <%= render "review/projects/flag_reasons", project: project, reasons: flag_reasons.fetch(project.id, []), length: 200 %>
           <p class="mt-1 text-xs text-ink-500"><%= pluralize(project.hackatime_links.size, "linked project") %></p>
           <% if others.any? %>
             <p class="mt-1 text-xs text-ink-500">Tagged for <%= others.map(&:display_name).to_sentence %></p>

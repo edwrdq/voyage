@@ -1018,19 +1018,35 @@ class Project < ApplicationRecord
 
   def flag_reasons = self.class.flag_reasons([ self ]).fetch(id, [])
 
+  # The newest note of each kind, so a corrected fraud result replaces the one before it.
   def flag_reasons_in(notes)
     flag = notes.reverse.find(&:flagged?)
-    notes.select { |note| note == flag || explains_flag?(note, flag) }.uniq(&:body)
+    notes.select { |note| note == flag || explains_flag?(note, flag) }
+         .reverse.uniq { |note| flag_kind(note) || note.id }.reverse
+  end
+
+  def flag_reason_outdated?(note)
+    note.created_at < shipped_at || (note.unsent_integrity_check? && !integrity_unchecked?)
   end
 
   # A project that was already flagged gets a comment instead of a second flag.
   private def explains_flag?(note, flag)
-    return integrity_unchecked? && note.created_at >= shipped_at if note.unsent_integrity_check?
+    kind = flag_kind(note)
+    return false if kind.nil? || flag_reason_outdated?(note)
+    return true if kind == :unsent
     return false unless flag && note.commented? && note.id > flag.id
 
-    details = note.details || {}
-    details[APPROVED_ELSEWHERE_FLAG] || (details[DEDUCTION_FLAG] && integrity_deduction_pending?) ||
-      (details[COULD_NOT_REVIEW_FLAG] && integrity_could_not_review?)
+    case kind
+    when DEDUCTION_FLAG then integrity_deduction_pending?
+    when COULD_NOT_REVIEW_FLAG then integrity_could_not_review?
+    else true
+    end
+  end
+
+  private def flag_kind(note)
+    return :unsent if note.unsent_integrity_check?
+
+    [ DEDUCTION_FLAG, COULD_NOT_REVIEW_FLAG, APPROVED_ELSEWHERE_FLAG ].find { |detail| note.details&.dig(detail) }
   end
 
   def flag!(actor:, body:, details: nil)

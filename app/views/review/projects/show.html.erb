@@ -105,7 +105,7 @@
     <% elsif @project.claimed_by_id == current_user.id && @project.claimed_until&.future? %>
       <p class="mb-3 text-xs text-ink-500">Yours for <%= @project.claim_time_left %>.</p>
     <% end %>
-    <%= render "review/projects/flag_reasons", reasons: @project.flag_reasons, css: "mb-3 text-sm" %>
+    <%= render "review/projects/flag_reasons", project: @project, reasons: @project.flag_reasons, css: "mb-3 text-sm" %>
     <div id="review-devlog-wait"><%= render "review/projects/devlog_wait", project: @project %></div>
 
     <% unless @project.decidable_by?(current_user) || @project.claimed_by_other?(current_user) %>

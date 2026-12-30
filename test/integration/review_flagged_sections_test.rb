@@ -98,6 +98,7 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
     assert_select "[data-section=admin-review] .review-card", text: /Approved, awaiting admin/, count: 2
     assert_select "[data-section=admin-review] [data-flag-reason]", text: /the owner has no Hackatime id/, count: 2
     assert_select "[data-section=admin-review] [data-flag-reason]", text: /Flagged by Hornet:\s+Padded commits\./, count: 1
+    assert_select "[data-section=queue] [data-flag-reason]", text: /Flagged earlier:\s+The integrity check could not/, count: 1
 
     get review_root_path(list: "flagged", view: "list")
     assert_select "[data-section=admin-review] tbody [data-flag-reason]", count: 3
@@ -122,6 +123,17 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-flag-reason]", text: /Second concern/, count: 1
     assert_select "[data-flag-reason]", text: /First concern/, count: 0
+  end
+
+  test "a check that was sent after a failure marks the unsent note as earlier" do
+    sent = approved("Sent after a failure", integrity: :unchecked)
+    hold_unsent(sent)
+    sent.integrity_check_sent!("joe-1")
+
+    get review_root_path(list: "flagged")
+
+    assert_equal [ sent.title ], titles("queue")
+    assert_select "[data-section=queue] [data-flag-reason]", text: /Flagged earlier:/, count: 1
   end
 
   private
