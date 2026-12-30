@@ -78,14 +78,14 @@ class ReviewPageLayoutTest < ApplicationSystemTestCase
     screenshot "review-page/edge-checks-failed"
   end
 
-  test "a failed fraud report shows its trust score" do
+  test "a failed fraud report keeps its review link beside the pill" do
     project = shipped_with_hours
     project.update_columns(fraud_project_id: "joe-1")
-    project.store_integrity!(passed: false, trust_score: 3, reason: "Heartbeats from two machines at once.")
+    project.store_integrity!(passed: false, reason: "Heartbeats from two machines at once.")
     sign_in_as @reviewer
 
     open_review(project, review_kind: "approve")
-    assert_text "Failed (3/10)"
+    assert_selector "button.chip", text: /\AFailed\z/
     fraud = find("dt", text: "Fraud").find(:xpath, "following-sibling::dd[1]")
     chip, key = fraud.find("button.chip"), fraud.find("a[aria-label='Open fraud review']")
     assert_in_delta chip.rect.y, key.rect.y, 8, "the fraud key wrapped below its pill"

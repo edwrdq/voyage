@@ -251,7 +251,6 @@ module Airtable
     test "the integrity check is a block of its own, named as the participant sees it" do
       @project.update_columns(fraud_project_id: "joe-7",
                               integrity_status: Project.integrity_statuses[:passed],
-                              integrity_trust_score: 91,
                               integrity_reason: "Time tracking is consistent.",
                               integrity_checked_at: Time.utc(2026, 8, 19, 10))
       review = approve!
@@ -263,7 +262,7 @@ module Airtable
         justification = JSON.parse(request.body)
                             .dig("records", 0, "fields", "Justification - Additional Justification")
 
-        justification.include?("[INTEGRITY CHECK]\nOutcome: passed, trust score 91") &&
+        justification.include?("[INTEGRITY CHECK]\nOutcome: passed\n") &&
           justification.include?("Completed: 2026-08-19T10:00:00Z") &&
           justification.include?("Check ID: joe-7") &&
           justification.exclude?("Time tracking is consistent.") &&

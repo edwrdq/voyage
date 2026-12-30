@@ -382,8 +382,7 @@ class Project < ApplicationRecord
         assign_attributes(status: :submitted, shipped_at: Time.current, released_at: nil)
         # Every ship gets its own integrity check; clearing the Telescreen id drops late outcomes for the last one.
         assign_attributes(integrity_status: :unchecked, integrity_checked_at: nil,
-                          integrity_trust_score: nil, integrity_reason: nil, integrity_deflate_seconds: nil,
-                          fraud_project_id: nil)
+                          integrity_reason: nil, integrity_deflate_seconds: nil, fraud_project_id: nil)
         save!(context: :ship)
         details = check_run ? { "check_run_id" => check_run.id, "acknowledged_checks" => acknowledged_checks } : nil
         events.create!(actor: actor, kind: kind, visibility: :shared, details: details,
@@ -602,14 +601,13 @@ class Project < ApplicationRecord
     paid.sum if paid.any?
   end
 
-  def record_integrity!(passed:, trust_score: nil, reason: nil, at: nil, deflate_seconds: 0)
-    store_integrity!(passed: passed, trust_score: trust_score, reason: reason, at: at,
-                     deflate_seconds: deflate_seconds)
+  def record_integrity!(passed:, reason: nil, at: nil, deflate_seconds: 0)
+    store_integrity!(passed: passed, reason: reason, at: at, deflate_seconds: deflate_seconds)
     apply_integrity!(passed: passed)
   end
 
   # The columns only, so a caller can write them under a row lock and run the side effects after it.
-  def store_integrity!(passed:, trust_score: nil, reason: nil, at: nil, deflate_seconds: 0)
+  def store_integrity!(passed:, reason: nil, at: nil, deflate_seconds: 0)
     deflate = passed && deflate_seconds.to_i.positive? ? deflate_seconds.to_i : nil
     status = if !passed then :failed
     elsif deflate then :deduction_pending
@@ -618,7 +616,6 @@ class Project < ApplicationRecord
     self.bypass_submission_lock = true
     update!(integrity_status: status,
             integrity_deflate_seconds: deflate,
-            integrity_trust_score: trust_score,
             integrity_reason: reason.presence,
             integrity_checked_at: at || Time.current)
   end
@@ -628,8 +625,8 @@ class Project < ApplicationRecord
     self.bypass_submission_lock = true
     own_flag = deduction_flagged?
     transaction do
-      update!(integrity_status: :pending, integrity_trust_score: nil, integrity_reason: nil,
-              integrity_deflate_seconds: nil, integrity_checked_at: at || Time.current,
+      update!(integrity_status: :pending, integrity_reason: nil, integrity_deflate_seconds: nil,
+              integrity_checked_at: at || Time.current,
               **(own_flag ? { flagged_at: nil } : {}))
       events.create!(kind: own_flag ? :unflagged : :commented, visibility: :internal,
                      body: "The fraud decision was reverted on Telescreen. The integrity check is pending again.")
@@ -658,7 +655,7 @@ class Project < ApplicationRecord
     end
   end
 
-  # Members read this, so it never includes Telescreen's reason or trust score.
+  # Members read this, so it never includes Telescreen's reason.
   FAILED_INTEGRITY_REASON = "The project didn't pass its fraud check."
   ORDERS_HELD_NOTE = "Your open shop orders are on hold."
 
@@ -1286,10 +1283,7 @@ class Project < ApplicationRecord
     return if flagged? || permanently_rejected?
 
     # The reason is left out: reviewers read flag events, and it can hold internal fraud notes.
-    body = [ "The integrity check did not pass.",
-             ("Trust score #{integrity_trust_score}." if integrity_trust_score) ].compact.join(" ")
-
-    flag!(actor: nil, body: body)
+    flag!(actor: nil, body: "The integrity check did not pass.")
   end
 
   # A project already flagged for something else keeps that flag; the deduction is noted beside it.

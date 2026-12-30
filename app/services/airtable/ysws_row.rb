@@ -402,13 +402,7 @@ module Airtable
       [ "[#{heading}]", *lines.compact ].join("\n")
     end
 
-    def integrity_line
-      return "not run" if project.integrity_unchecked?
-
-      [ project.integrity_status,
-        ("trust score #{project.integrity_trust_score}" if project.integrity_trust_score) ]
-        .compact.join(", ")
-    end
+    def integrity_line = project.integrity_unchecked? ? "not run" : project.integrity_status
 
     def stamp(time) = time ? time.utc.iso8601 : "unknown"
 
