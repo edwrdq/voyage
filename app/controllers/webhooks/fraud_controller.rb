@@ -47,20 +47,23 @@ module Webhooks
 
       passed = outcome[:status] == "approved"
       reviewed_at = parse_time(outcome[:reviewedAt])
-      deflate = passed ? deflate_seconds(outcome) : 0
+      deflate = deflate_seconds(outcome) if passed
+      could_not_review = !passed && outcome[:result] == "could_not_review"
 
       stored = project.with_lock do
         next false unless current_check?(project)
         next false if older_than_stored?(project, reviewed_at)
         # A deduction an admin already approved reads as passed, so a redelivery compares the hours too.
-        next false if decided?(project) && !project.integrity_failed? == passed &&
-                      project.integrity_deflate_seconds.to_i == deflate
+        next false if decided?(project) && !project.integrity_rejected? == passed &&
+                      project.integrity_could_not_review? == could_not_review &&
+                      project.integrity_deflate_seconds == deflate
 
         project.store_integrity!(
           passed: passed,
           reason: outcome[:reason].presence,
           at: reviewed_at,
-          deflate_seconds: deflate
+          deflate_seconds: deflate,
+          could_not_review: could_not_review
         )
         true
       end
@@ -84,12 +87,19 @@ module Webhooks
     # A reship clears the id, so an event for the previous check no longer matches.
     def current_check?(project) = project.fraud_project_id == params[:projectId].to_s
 
-    def decided?(project) = project.integrity_passed? || project.integrity_failed? || project.integrity_deduction_pending?
+    def decided?(project)
+      project.integrity_passed? || project.integrity_rejected? || project.integrity_deduction_pending?
+    end
 
     # Review fields are keyed by the field's key, hours fields as a number of hours; a blank field is absent.
+    # Nil when there is no deduction, 0 when Telescreen reports one without readable hours.
     def deflate_seconds(outcome)
+      seconds = review_field_seconds(outcome[:reviewFields])
+      seconds if seconds.positive? || outcome[:result] == "pass_with_deduction"
+    end
+
+    def review_field_seconds(fields)
       key = Rails.application.config.fraud.deflate_field
-      fields = outcome[:reviewFields]
       return 0 if key.blank? || !fields.respond_to?(:[])
 
       value = Float(fields[key].to_s, exception: false).to_f

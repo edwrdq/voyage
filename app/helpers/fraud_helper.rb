@@ -34,7 +34,8 @@ module FraudHelper
     "pending" => [ "Pending", :grape ],
     "passed" => [ "Passed", :green ],
     "failed" => [ "Failed", :red ],
-    "deduction_pending" => [ "Deduction pending", :gold ]
+    "deduction_pending" => [ "Deduction pending", :gold ],
+    "could_not_review" => [ "Couldn't review", :gold ]
   }.freeze
 
   def fraud_pill(project)
