@@ -50,6 +50,41 @@ class ReviewCommentsSystemTest < ApplicationSystemTestCase
     end
   end
 
+  test "a reviewer pages through unanswered comments and closes them from the queue" do
+    @decision.review_comments.create!(author: @owner, body: "Question 1")
+    (2..6).each do |number|
+      project = create_shipped_project(user: @owner, title: "Project #{number}")
+      project.reject!(reviewer: @reviewer, reason: "The demo link is broken.")
+      project.events.rejected.sole.review_comments.create!(author: @owner, body: "Question #{number}")
+    end
+
+    sign_in_as @reviewer
+    visit review_root_path
+    within "#unanswered_comments" do
+      assert_text "Question 5"
+      assert_no_text "Question 6"
+      screenshot("review_comments_queue_paged")
+      click_link "Next"
+      assert_text "Question 6"
+      assert_no_text "Question 5"
+      click_button "Close conversation on Project 6"
+      assert_text "Question 5"
+      assert_no_text "Question 6"
+      assert_no_link "Next"
+      click_button "Close conversation on Tide Clock"
+      assert_no_text "Question 1"
+      assert_text "Question 2"
+      click_link "Project 2"
+    end
+    assert_selector "h1", text: "Project 2"
+
+    @decision.review_comments.create!(author: @owner, body: "Another question")
+    page.current_window.resize_to(MobileViewport::WIDTH, MobileViewport::HEIGHT)
+    visit review_root_path
+    within("#unanswered_comments") { assert_text "Another question" }
+    screenshot("review_comments_queue_mobile")
+  end
+
   test "the thread fits a phone in dark mode" do
     @decision.review_comments.create!(author: @owner, body: "It works on my phone. #{'verylongword' * 12}")
     sign_in_as @reviewer

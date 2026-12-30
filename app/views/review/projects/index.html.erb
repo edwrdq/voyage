@@ -77,17 +77,28 @@
   <% end %>
 <% end %>
 
-<% if @unanswered_comments.any? %>
-  <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4", padded: true) do %>
-    <ul class="space-y-3">
-      <% @unanswered_comments.each do |comment| %>
-        <li class="break-words text-sm">
-          <%= link_to comment.project.title, review_project_path(comment.project, anchor: dom_id(comment)), class: "link" %>
-          <span class="text-ink-500">· <%= comment.author.display_name %>: <%= comment.body.truncate(120) %> ·
-            <time datetime="<%= comment.created_at.iso8601 %>" title="<%= l comment.created_at, format: :long %>"><%= time_ago_in_words(comment.created_at) %> ago</time></span>
-        </li>
-      <% end %>
-    </ul>
+<%= turbo_frame_tag "unanswered_comments", class: "block", data: { turbo_action: "replace" } do %>
+  <% if @unanswered_comments.any? %>
+    <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4", padded: true) do %>
+      <ul class="space-y-1">
+        <% @unanswered_comments.each do |comment| %>
+          <li class="flex items-center justify-between gap-3 text-sm">
+            <div class="min-w-0 break-words">
+              <%= link_to comment.project.title, review_project_path(comment.project, anchor: dom_id(comment)),
+                    class: "link", data: { turbo_frame: "_top" } %>
+              <span class="text-ink-500">· <%= comment.author.display_name %>: <%= comment.body.truncate(120) %> ·
+                <time datetime="<%= comment.created_at.iso8601 %>" title="<%= l comment.created_at, format: :long %>"><%= time_ago_in_words(comment.created_at) %> ago</time></span>
+            </div>
+            <% unless comment.author_id == current_user.id %>
+              <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "Close",
+                    href: dismiss_review_decision_comment_path(comment.project_event, comment),
+                    aria: { label: "Close conversation on #{comment.project.title}" }) %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+      <%= render Ui::PagerComponent.new(paged: @unanswered_comments, noun: "comment", label: "Unanswered comment pages") %>
+    <% end %>
   <% end %>
 <% end %>
 

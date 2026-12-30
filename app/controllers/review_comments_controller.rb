@@ -25,7 +25,9 @@ class ReviewCommentsController < ApplicationController
   def dismiss
     raise ActionController::RoutingError, "Not Found" if !can_review? || owner?
 
-    @decision.review_comments.find(params[:id]).update!(dismissed_at: Time.current)
+    @decision.review_comments.find_by(id: params[:id])&.update!(dismissed_at: Time.current)
+    return redirect_back_or_to(review_root_path, status: :see_other) if turbo_frame_request?
+
     replace_thread
   end
 

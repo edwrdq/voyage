@@ -18,7 +18,7 @@
         <p class="text-xs text-ink-500"><%= readers_note %></p>
         <% if needs_reply? %>
           <div class="ml-auto">
-            <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "No reply needed",
+            <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "Close conversation",
                   href: helpers.dismiss_review_decision_comment_path(decision, comments.last)) %>
           </div>
         <% end %>

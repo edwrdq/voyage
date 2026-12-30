@@ -51,7 +51,8 @@ module Review
       deleted, kept = returns.partition { it.hour_review.project_including_deleted.deleted? }
       @deleted_returns = deleted.size
       @returns_to_me = params[:deleted].present? ? returns : kept
-      @unanswered_comments = ReviewComment.awaiting_reply.includes(:author, project_event: :project).oldest_first.to_a
+      @unanswered_comments = paginate(ReviewComment.awaiting_reply.includes(:author, project_event: :project).oldest_first,
+                                      param: :comments_page, per: 5)
     end
 
     def show
