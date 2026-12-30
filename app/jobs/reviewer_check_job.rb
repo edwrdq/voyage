@@ -10,6 +10,7 @@ class ReviewerCheckJob < ApplicationJob
     return unless run.reviewer_queued?
 
     run.perform_reviewer_checks!
+    run.project&.flag_approved_elsewhere!(run)
   rescue StandardError => e
     Sentry.capture_exception(e, extra: { project_check_run_id: run_id })
   end

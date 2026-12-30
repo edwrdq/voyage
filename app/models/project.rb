@@ -402,7 +402,8 @@ class Project < ApplicationRecord
     HackatimeRefreshJob.perform_later(id)
     withdraw_integrity_check!(replaced_check, signed_off_by: rejected_by)
     FraudSubmissionJob.perform_later(id)
-    if rejected_by&.can_review? && rejected_by.id != user_id
+    flagged_now = flag_approved_elsewhere!(check_run) if check_run
+    if !flagged_now && rejected_by&.can_review? && rejected_by.id != user_id
       hand_back_to!(rejected_by)
       Notification.record!(user: rejected_by, actor: actor, kind: :review, subject: self,
                            title: "#{title} was shipped again after you rejected it",
@@ -712,6 +713,7 @@ class Project < ApplicationRecord
   DEDUCTION_REASON = "Fraud review deduction approved."
   DEDUCTION_FLAG = "deduction"
   COULD_NOT_REVIEW_FLAG = "could_not_review"
+  APPROVED_ELSEWHERE_FLAG = "approved_elsewhere"
 
   def deduction_hours_missing? = integrity_deduction_pending? && integrity_deflate_seconds.to_i.zero?
 
@@ -1003,6 +1005,21 @@ class Project < ApplicationRecord
     end
 
     true
+  end
+
+  # Runs on shipping and when the reviewer-only checks finish, since either can come last. Once per ship, so a
+  # flag an admin cleared stays cleared.
+  def flag_approved_elsewhere!(check_run)
+    result = check_run.reload.result_list.find { |row| row.key == "approved_elsewhere_since_start" && row.failed? }
+    return false if result.nil?
+
+    with_lock do
+      next false unless decidable? && check_run.matches?(self)
+      next false if events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", APPROVED_ELSEWHERE_FLAG ])
+
+      flag_or_comment!(result.message, APPROVED_ELSEWHERE_FLAG)
+      true
+    end
   end
 
   def unflag!(actor:, body:)
@@ -1328,7 +1345,7 @@ class Project < ApplicationRecord
 
   # A project already flagged for something else keeps that flag; the outcome is noted beside it.
   def flag_or_comment!(body, detail)
-    return events.create!(kind: :commented, visibility: :internal, body: body) if flagged?
+    return events.create!(kind: :commented, visibility: :internal, body: body, details: { detail => true }) if flagged?
 
     flag!(actor: nil, body: body, details: { detail => true })
   end

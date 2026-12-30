@@ -4,6 +4,7 @@ module ProjectChecks
   # Reviewer-only. Lists approved ships of the same repository in other programs.
   class ShipsChecks < Check
     check :shipped_elsewhere, :info
+    check :approved_elsewhere_since_start, :info
 
     OWN_PROGRAM = "voyage"
     MAX_RESOLVED = 15
@@ -38,7 +39,22 @@ module ProjectChecks
       result
     end
 
+    # Uses the matches shipped_elsewhere found. A failure flags the ship for an admin: Project#flag_approved_elsewhere!.
+    def approved_elsewhere_since_start
+      start = project.user.counting_start_on
+      return if start.nil? || @matches.blank?
+
+      recent = @matches.values.select { |match| match.same_repository? && approved_on(match.ship)&.>=(start) }
+      return if recent.empty?
+
+      approvals = recent.map { |match| "#{program_name(match.ship)} approved this repository on #{approved_on(match.ship)}." }
+      failure(:approved_elsewhere_since_start,
+              [ *approvals.uniq, "Voyage counts hours from #{start}, so some may be counted twice." ].join(" "))
+    end
+
     private
+
+    def approved_on(ship) = ship["approved_at"].to_s[/\A\d{4}-\d{2}-\d{2}/]&.to_date
 
     def resolve_submitted_link
       final = nil
@@ -156,7 +172,7 @@ module ProjectChecks
     def describe(match)
       ship = match.ship
       hours = ship["hours"]
-      approved = ship["approved_at"].to_s[/\A\d{4}-\d{2}-\d{2}/]
+      approved = approved_on(ship)
       [ "#{program_name(ship)}: #{hours ? "#{hours} hours" : 'hours unknown'}", ("approved #{approved}" if approved),
         ship["code_url"].to_s.strip.presence&.truncate(200), REASONS.fetch(match.reason) ].compact.join(", ")
     end
