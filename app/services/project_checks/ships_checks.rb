@@ -49,12 +49,16 @@ module ProjectChecks
 
       approvals = recent.map { |match| "#{program_name(match.ship)} approved this repository on #{approved_on(match.ship)}." }
       failure(:approved_elsewhere_since_start,
-              [ *approvals.uniq, "Voyage counts hours from #{start}, so some may be counted twice." ].join(" "))
+              [ *approvals.uniq, "Some hours may be counted twice." ].join(" "))
     end
 
     private
 
-    def approved_on(ship) = ship["approved_at"].to_s[/\A\d{4}-\d{2}-\d{2}/]&.to_date
+    def approved_on(ship)
+      ship["approved_at"].to_s[/\A\d{4}-\d{2}-\d{2}/]&.to_date
+    rescue Date::Error
+      nil
+    end
 
     def resolve_submitted_link
       final = nil

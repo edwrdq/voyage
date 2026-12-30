@@ -385,7 +385,7 @@ class Project < ApplicationRecord
         # Every ship gets its own integrity check; clearing the Telescreen id drops late outcomes for the last one.
         assign_attributes(integrity_status: :unchecked, integrity_checked_at: nil,
                           integrity_reason: nil, integrity_deflate_seconds: nil, fraud_project_id: nil)
-        self.flagged_at = nil if integrity_flagged?
+        self.flagged_at = nil if integrity_flagged? || flagged_with?(APPROVED_ELSEWHERE_FLAG)
         save!(context: :ship)
         details = check_run ? { "check_run_id" => check_run.id, "acknowledged_checks" => acknowledged_checks } : nil
         events.create!(actor: actor, kind: kind, visibility: :shared, details: details,
@@ -402,8 +402,8 @@ class Project < ApplicationRecord
     HackatimeRefreshJob.perform_later(id)
     withdraw_integrity_check!(replaced_check, signed_off_by: rejected_by)
     FraudSubmissionJob.perform_later(id)
-    flagged_now = flag_approved_elsewhere!(check_run) if check_run
-    if !flagged_now && rejected_by&.can_review? && rejected_by.id != user_id
+    flag_approved_elsewhere!(check_run) if check_run
+    if rejected_by&.can_review? && decidable_by?(rejected_by) && rejected_by.id != user_id
       hand_back_to!(rejected_by)
       Notification.record!(user: rejected_by, actor: actor, kind: :review, subject: self,
                            title: "#{title} was shipped again after you rejected it",
@@ -1017,7 +1017,7 @@ class Project < ApplicationRecord
       next false unless decidable? && check_run.matches?(self)
       next false if events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", APPROVED_ELSEWHERE_FLAG ])
 
-      flag_or_comment!(result.message, APPROVED_ELSEWHERE_FLAG)
+      flag_or_comment!(result.message.truncate(ProjectEvent::MAX_BODY_LENGTH), APPROVED_ELSEWHERE_FLAG)
       true
     end
   end

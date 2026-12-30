@@ -196,6 +196,53 @@ class ShippedElsewhereTest < ActionDispatch::IntegrationTest
     assert_not project.reload.flagged?
   end
 
+  test "a flagged reship goes back to an admin who rejected it but not to a reviewer" do
+    { create_user(admin: true) => true, create_reviewer => false }.each do |rejecter, handed_back|
+      project = project_approved_elsewhere(on: "2026-12-20")
+      project.ship!(actor: project.user)
+      project.reject!(reviewer: rejecter, reason: "Fix the README.")
+      run = ProjectCheckRun.start!(project)
+      perform_project_checks
+
+      assert project.reload.ship!(actor: project.user, check_run: run.reload)
+      assert project.reload.flagged?
+      assert_equal handed_back, project.claimed_by_id == rejecter.id
+    end
+  end
+
+  test "a reship without a match drops the flag from the last ship" do
+    project = project_approved_elsewhere(on: "2026-12-20")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+    assert project.reload.flagged?
+    project.reject!(reviewer: create_user(admin: true), reason: "Use your own repository.")
+
+    stub_ships_lookup("https://github.com/#{REPO}", [])
+    run = ProjectCheckRun.start!(project)
+    perform_project_checks
+    assert project.reload.ship!(actor: project.user, check_run: run.reload)
+    assert_not project.reload.flagged?
+  end
+
+  test "a flagged ship still records that its integrity check couldn't be sent" do
+    project = project_approved_elsewhere(on: "2026-12-20")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+    2.times { Fraud::Submitter.new(project.reload).send(:hold, "Telescreen could not be reached") }
+
+    assert_flagged_once(project)
+    assert_equal 1, project.events.where(kind: :commented).where("body LIKE 'The integrity check could not be sent%'").count
+  end
+
+  test "an approval with an impossible date is still reported but not flagged" do
+    project = project_approved_elsewhere(on: "2026-02-31")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+
+    assert_not project.reload.flagged?
+    assert ProjectCheckRun.where(project: project).last.result_list.find { |row| row.key == "shipped_elsewhere" }.failed?
+  end
+
   private
 
   def project_approved_elsewhere(on:)
