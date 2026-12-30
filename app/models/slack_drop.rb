@@ -15,9 +15,9 @@ class SlackDrop < ApplicationRecord
   # Nil is a plain claim button.
   GAMES_FOR = {
     "coins" => [ nil, "coin_flip", "customs", "captcha", "affirm" ],
-    "shells" => %w[coin_flip customs captcha memory],
-    "message_boat" => %w[captcha memory dig],
-    "gem" => %w[memory dig],
+    "shells" => %w[coin_flip customs captcha memory affirm],
+    "message_boat" => %w[captcha memory dig affirm],
+    "gem" => %w[memory dig affirm],
     "bait" => [ nil ]
   }.freeze
   TAGLINES = [

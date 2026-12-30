@@ -97,7 +97,7 @@ games:
     intro: "There's %{prize} hidden under one of these 16 squares... You have five guesses to find it."
     retry: "You're out of digs. The prize has been moved to a new square."
   affirm:
-    intro: "Type AFFIRM to claim your coins"
+    intro: "Type AFFIRM to claim %{prize}"
     retry: "That's not the word. Try again!"
 
 messages:

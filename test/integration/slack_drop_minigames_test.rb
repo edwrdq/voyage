@@ -64,7 +64,7 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     drop = make_drop("coins", "affirm")
     claim(drop, "UALICE")
     view = @opened.last["view"]
-    assert_equal "Type AFFIRM to claim your coins", view["blocks"].sole.dig("label", "text")
+    assert_equal "Type AFFIRM to claim 2 coins", view["blocks"].sole.dig("label", "text")
     save_artifact("game_affirm", view)
 
     submit(view, { "word" => "confirm" }, "UALICE")
@@ -77,6 +77,14 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     assert_includes response.parsed_body["view"].to_json, "You've won 2 coins."
     assert_equal @alice, drop.reload.claimed_by
     assert_equal 2, @alice.ledger_entries.slack_drop.sum(:coins)
+
+    gem_drop = make_drop("gem", "affirm")
+    claim(gem_drop, "UALICE")
+    gem_view = @opened.last["view"]
+    assert_equal "Type AFFIRM to claim a gem", gem_view["blocks"].sole.dig("label", "text")
+    submit(gem_view, { "word" => "AFFIRM" }, "UALICE")
+    assert_equal @alice, gem_drop.reload.claimed_by
+    assert_equal 1, @alice.ledger_entries.slack_drop.sum(:gems)
   end
 
   test "a wrong captcha deals a new round, and the answer never reaches Slack" do
