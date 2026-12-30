@@ -22,6 +22,8 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
     assert_equal [ deduction, could_not_review ].map(&:title), titles("admin-review")
     assert_equal [ unapproved, in_review, pending, unchecked ].map(&:title), titles("queue")
     assert_select ".stat-filter.is-current strong", text: "6"
+    assert_select "[data-section=admin-review] .review-card", text: /Approved, awaiting admin/, count: 2
+    assert_select "[data-section=queue] .review-card", text: /Approved, awaiting fraud check/, count: 2
 
     get review_root_path(list: "flagged", q: "Deduction")
     assert_equal [ "Deduction" ], titles("admin-review")
@@ -40,6 +42,18 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-section=admin-review]", count: 0
     assert_equal [ "In review" ], titles("queue")
+  end
+
+  test "the owner of a project with a proposed deduction is told an admin is checking it" do
+    project = checked(approved("Deduction"), passed: true, deflate_seconds: 1800)
+
+    sign_in_as project.user
+    get project_path(project)
+    save_page "owner_awaiting_admin_review"
+
+    assert_includes response.body, "Approved, awaiting admin"
+    assert_includes response.body, "Its reward is held while an admin checks it."
+    assert_not_includes response.body, "The fraud check is by hand"
   end
 
   private
