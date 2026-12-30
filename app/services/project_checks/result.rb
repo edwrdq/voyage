@@ -71,6 +71,7 @@ module ProjectChecks
     "fork_of" => "Fork",
     "duplicate_repo" => "Same repository on another project",
     "shipped_elsewhere" => "Shipped to another program",
+    "approved_elsewhere_since_start" => "Approved by another program since Voyage started",
     "committed_binaries" => "Executables committed to the repository",
     "contributors" => "Other contributors"
   }.freeze
