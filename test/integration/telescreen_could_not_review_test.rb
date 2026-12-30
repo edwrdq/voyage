@@ -64,6 +64,9 @@ class TelescreenCouldNotReviewTest < ActionDispatch::IntegrationTest
     assert @project.reward_released?
     assert_not @project.flagged?
     assert_operator paid_coins, :>, 0
+    assert open_order.reload.placed?
+    assert_nil open_order.hold_reason
+    assert later_order.reload.placed?
 
     released_order = order!
     released_order.auto_review!
@@ -93,6 +96,51 @@ class TelescreenCouldNotReviewTest < ActionDispatch::IntegrationTest
     assert @project.integrity_passed?
     assert_not @project.flagged?
     assert @project.reward_released?
+  end
+
+  test "a later pass releases only the orders held for could_not_review and keeps an approval" do
+    approve!
+    approved_order = order!
+    approved_order.approve!(actor: @admin)
+    staff_hold = order!
+    staff_hold.hold!(actor: @admin)
+    post_outcome
+    assert approved_order.reload.on_hold?
+
+    post_outcome(status: "approved", result: "pass_with_deduction", at: "2026-12-10T11:00:00Z")
+
+    assert approved_order.reload.approved?
+    assert staff_hold.reload.on_hold?
+    FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
+    File.write(Rails.root.join("tmp/screenshots/telescreen_released_orders.json"),
+               JSON.pretty_generate([ approved_order, staff_hold ].map { it.slice(:id, :status, :hold_reason) }))
+  end
+
+  test "orders stay held while another project of the buyer's still needs a decision" do
+    approve!
+    order = order!
+    other = create_shipped_project(user: @project.user, repo_url: "https://example.com/other")
+    other.store_integrity!(passed: false, could_not_review: true)
+    post_outcome
+    post_outcome(status: "approved", result: "pass", at: "2026-12-10T11:00:00Z")
+    assert order.reload.on_hold?
+
+    other.record_integrity!(passed: true)
+    assert order.reload.placed?
+  end
+
+  test "a restricted buyer's orders wait for the restriction to be lifted" do
+    approve!
+    order = order!
+    post_outcome
+    @project.user.update_columns(suspended_at: Time.current)
+    post_outcome(status: "approved", result: "pass", at: "2026-12-10T11:00:00Z")
+    assert_equal User::SUSPENDED_HOLD_REASON, order.reload.hold_reason
+
+    user = User.find(@project.user_id)
+    user.update_columns(suspended_at: nil)
+    user.release_restriction_holds!
+    assert order.reload.placed?
   end
 
   test "a reverted outcome lowers the flag and leaves the check pending" do

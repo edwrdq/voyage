@@ -643,6 +643,7 @@ class Project < ApplicationRecord
   def apply_integrity!(passed:)
     undo_failed_integrity_rejection! unless integrity_failed?
     lower_outdated_integrity_flag!
+    user.release_unreviewed_integrity_holds! if passed
 
     if integrity_deduction_pending?
       withhold_reward!(reason: deduction_hours_missing? ? "Telescreen proposed a deduction without giving the hours." :
@@ -696,13 +697,15 @@ class Project < ApplicationRecord
     # Approving the deduction at the full hours releases it instead, so the status and the flag are settled too.
     return false unless awaiting_release? && !integrity_deduction_pending?
 
-    release_reward!(override_by: actor) do
+    released = release_reward!(override_by: actor) do
       events.create!(actor: actor, kind: :commented, visibility: :internal,
                      body: "Reward released by hand: #{reason}")
       unflag!(actor: actor, body: "The payout was released by hand.") if flagged_with?(COULD_NOT_REVIEW_FLAG)
       AdminAction.record(actor: actor, target: self, action: "project.release",
                          changes: { "reason" => reason, "integrity_status" => integrity_status })
     end
+    user.release_unreviewed_integrity_holds!(actor: actor) if released && integrity_could_not_review?
+    released
   end
 
   # Airtable::YswsRow matches stored corrections on this text, so changing it stops earlier deductions being recognized.

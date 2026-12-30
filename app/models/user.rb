@@ -314,8 +314,24 @@ class User < ApplicationRecord
   def release_restriction_holds!(actor: nil, announce: false)
     return 0 if restriction_reason
 
-    held = shop_orders.on_hold.where(hold_reason: [ SUSPENDED_HOLD_REASON, HACKATIME_HOLD_REASON ], held_by_id: nil)
-    held.to_a.count do |order|
+    release_held_orders!([ SUSPENDED_HOLD_REASON, HACKATIME_HOLD_REASON ], actor: actor, announce: announce)
+  end
+
+  # Another project can still need the same hold. A restricted buyer's orders move to that hold, so lifting it releases them.
+  def release_unreviewed_integrity_holds!(actor: nil)
+    return 0 if projects.integrity_failed.exists? || projects.could_not_review_undecided.exists?
+
+    if restriction_reason
+      shop_orders.on_hold.where(hold_reason: ShopOrder::UNREVIEWED_INTEGRITY, held_by_id: nil)
+                 .update_all(hold_reason: restriction_reason, updated_at: Time.current)
+      return 0
+    end
+
+    release_held_orders!(ShopOrder::UNREVIEWED_INTEGRITY, actor: actor, announce: true)
+  end
+
+  def release_held_orders!(reasons, actor:, announce:)
+    shop_orders.on_hold.where(hold_reason: reasons, held_by_id: nil).to_a.count do |order|
       if order.approved_at.nil? && (reason = order.eligibility_hold_reason)
         order.update!(hold_reason: reason)
         ShopTransactionJob.perform_later(order.id)
