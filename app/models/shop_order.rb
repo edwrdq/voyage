@@ -31,6 +31,7 @@ class ShopOrder < ApplicationRecord
   }
 
   FAILED_INTEGRITY = "A project of the buyer's failed its integrity check."
+  UNREVIEWED_INTEGRITY = "A project of the buyer's was rejected on Telescreen after fraud reviewers couldn't review it."
   CROSS_REGION = "Bought outside the region of the buyer's address on file, with a typed shipping address."
   NO_ADDRESS = "The buyer has no address on Hack Club Auth yet."
   ADDRESS_OUTSIDE_REGION = "The buyer's address on file is outside the region the order was placed in."
@@ -409,8 +410,8 @@ class ShopOrder < ApplicationRecord
     true
   end
 
-  # Holds any order from a buyer with a failed integrity check; approves only items marked for it,
-  # bought by a verified buyer whose work has already passed one.
+  # Holds any order from a buyer with a failed integrity check or an undecided could_not_review;
+  # approves only items marked for it, bought by a verified buyer whose work has already passed one.
   # Locked so a fulfiller's decision made after the order was queued for review always stands.
   def auto_review!
     with_lock do
@@ -418,6 +419,8 @@ class ShopOrder < ApplicationRecord
 
       if user.projects.integrity_failed.exists?
         hold!(actor: nil, reason: FAILED_INTEGRITY) && :on_hold
+      elsif user.projects.could_not_review_undecided.exists?
+        hold!(actor: nil, reason: UNREVIEWED_INTEGRITY) && :on_hold
       elsif auto_approvable?
         approve!(actor: nil) && :approved
       end

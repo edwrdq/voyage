@@ -9,6 +9,8 @@
         <%= render Ui::BadgeComponent.new("Not passed", tone: :red) %>
       <% when :deduction_pending %>
         <%= render Ui::BadgeComponent.new("Deduction pending", tone: :gold) %>
+      <% when :could_not_review %>
+        <%= render Ui::BadgeComponent.new("Couldn't review", tone: :gold) %>
       <% when :pending %>
         <%= render Ui::BadgeComponent.new("Pending", tone: :grape) %>
       <% else %>
@@ -16,7 +18,7 @@
       <% end %>
     <% end %>
     <% if project.integrity_deflate_seconds %>
-      <% list.with_row(label: "Hours to deflate", value: project.hours(project.integrity_deflate_seconds)) %>
+      <% list.with_row(label: "Hours to deflate", value: project.integrity_deflate_seconds.zero? ? "Not given" : project.hours(project.integrity_deflate_seconds)) %>
     <% end %>
   <% end %>
   <% if project.integrity_checked_at && !project.integrity_pending? %>
