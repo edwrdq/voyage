@@ -1,0 +1,8 @@
+title game::TITLE
+callback SlackDrop::PLAY_ACTION
+private_metadata "#{attempt.id}:#{attempt.round}"
+submit "Submit"
+
+header format(copy["heading"], prize: attempt.slack_drop.prize_label)
+section copy["retry"] if retrying
+input copy["intro"], plain_text_input("word", focus_on_load: true), block_id: "#{attempt.round}_word"
