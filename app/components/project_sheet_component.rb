@@ -14,8 +14,4 @@ class ProjectSheetComponent < Ui::BaseComponent
   def hours = project.counted_hours
 
   def approved_hours = project.approved_seconds.positive? ? project.approved_hours : nil
-
-  def awaiting_fraud_check?
-    owner && project.awaiting_release? && (project.integrity_unchecked? || project.integrity_pending?)
-  end
 end

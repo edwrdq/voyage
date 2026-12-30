@@ -218,8 +218,7 @@ module ApplicationHelper
       case project.reward_state
       when :submitted then position ? "#{label}, #{position.ordinalize} in queue" : label
       when :awaiting_release
-        checking = project.integrity_unchecked? || project.integrity_pending?
-        "#{label}, awaiting #{checking ? "fraud check" : "admin"}"
+        "#{label}, awaiting #{project.awaiting_fraud_check? ? "fraud check" : "admin"}"
       when :released then coins.positive? ? "#{label}, #{number_with_delimiter(coins)} coins paid" : label
       else label
       end

@@ -25,6 +25,12 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
     assert_select "[data-section=admin-review] .review-card", text: /Approved, awaiting admin/, count: 2
     assert_select "[data-section=queue] .review-card", text: /Approved, awaiting fraud check/, count: 2
 
+    get review_root_path(list: "flagged", page: 2)
+    assert_equal 2, titles("admin-review").size, "a page number past the end shows the first page"
+
+    get review_root_path(list: "flagged", sort: "newest", group: "type")
+    assert_equal [ could_not_review, deduction ].map(&:title), titles("admin-review").last(2)
+
     get review_root_path(list: "flagged", q: "Deduction")
     assert_equal [ "Deduction" ], titles("admin-review")
     assert_select "[data-section=queue]", count: 0
@@ -42,6 +48,7 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-section=admin-review]", count: 0
     assert_equal [ "In review" ], titles("queue")
+    assert_select "[data-list=flagged] h2", text: "Others", count: 0
   end
 
   test "the owner of a project with a proposed deduction is told an admin is checking it" do

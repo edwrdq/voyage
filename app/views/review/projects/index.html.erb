@@ -116,7 +116,7 @@
   <%= render "review/projects/queue_summary", summary: @summary if @summary %>
 
   <% { "mine" => [ "Yours", @mine ], "admin-review" => [ "Waiting on admin review", @admin_review ] }.each do |key, (heading, projects)| %>
-    <% next if projects.blank? %>
+    <% next if projects.blank? || !@projects.first_page? %>
     <section class="border-b border-ink-200 p-4" data-section="<%= key %>" aria-labelledby="review-<%= key %>">
       <h2 id="review-<%= key %>" class="caps-label mb-2"><%= heading %></h2>
       <% if gallery %>
@@ -127,7 +127,7 @@
     </section>
   <% end %>
 
-  <% if @list == "flagged" && @projects.any? %>
+  <% if @admin_review.present? && @projects.any? %>
     <h2 class="caps-label px-4 pt-4">Others</h2>
   <% end %>
   <% if @projects.empty? && @mine.blank? && @admin_review.blank? %>

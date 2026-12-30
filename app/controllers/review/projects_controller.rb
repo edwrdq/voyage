@@ -39,7 +39,7 @@ module Review
       elsif @list == "flagged"
         # Approved by a reviewer and answered by the fraud check, so only an admin's decision is left.
         admin_review = flagged.awaiting_release.where.not(integrity_status: %i[unchecked pending])
-        @admin_review = arranged(admin_review).to_a if params[:page].to_i <= 1
+        @admin_review = arranged(admin_review).to_a
         lists["flagged"] = lists["flagged"].where.not(id: admin_review.select(:id))
       end
       @projects = paginate(arranged(lists[@list], after_group: claimed_last))

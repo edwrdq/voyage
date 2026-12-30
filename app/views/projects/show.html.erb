@@ -72,10 +72,10 @@
         <% end %>
         <% if @project.awaiting_release? %>
           <p class="text-sm text-ink-700">
-            <% if @project.integrity_rejected? || @project.integrity_deduction_pending? %>
-              Your last ship was approved. Its reward will be released after admin review. You can reship after that.
-            <% else %>
+            <% if @project.awaiting_fraud_check? %>
               Your last ship is approved. The fraud check is by hand and takes a few days. Coins, badges and quest progress follow. You can reship once they're paid.
+            <% else %>
+              Your last ship was approved. Its reward will be released after admin review. You can reship after that.
             <% end %>
           </p>
         <% end %>
