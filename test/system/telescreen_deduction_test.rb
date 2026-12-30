@@ -9,7 +9,7 @@ class TelescreenDeductionTest < ApplicationSystemTestCase
     record_ship_hours(project, seconds: 10 * 3600)
     project.approve!(reviewer: admin, message: "Good.", justification: nil,
                      hours: project.next_hour_review(reviewer: admin))
-    project.store_integrity!(passed: true, trust_score: 6, deflate_seconds: 4 * 3600)
+    project.store_integrity!(passed: true, deflate_seconds: 4 * 3600)
     project.apply_integrity!(passed: true)
 
     sign_in_as admin

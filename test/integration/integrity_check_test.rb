@@ -33,7 +33,7 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
   def post_outcome(status: "approved", token: nil, header: nil, **extra)
     post fraud_webhook_path(token),
          params: { event: "outcome.set", projectId: "joe-1",
-                   outcome: { status: status, trustScore: 88,
+                   outcome: { status: status, result: status == "approved" ? "pass" : "fraud",
                               reason: "Looks fine.", reviewedAt: "2026-08-19T10:00:00Z" }.merge(extra) },
          headers: header ? { "X-Webhook-Token" => header } : {},
          as: :json
@@ -56,7 +56,6 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
     assert_match(/through both stages/, sent.sole[:text])
     assert_response :success
     assert @project.reload.integrity_passed?
-    assert_equal 88, @project.integrity_trust_score
     assert @project.released_at
     assert paid?
   end
@@ -186,7 +185,7 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
 
   def post_signed(secret:, timestamp: Time.current.to_i, signature: nil, status: "approved")
     body = { event: "outcome.set", deliveryId: SecureRandom.uuid, eventId: "voyage", projectId: "joe-1",
-             outcome: { status: status, reason: nil, trustScore: 8, reviewedAt: "2026-08-19T10:00:00Z" } }.to_json
+             outcome: { status: status, reason: nil, result: "pass", reviewedAt: "2026-08-19T10:00:00Z" } }.to_json
     signature ||= "sha256=#{OpenSSL::HMAC.hexdigest('SHA256', secret, "#{timestamp}.#{body}")}"
     post fraud_webhook_path, params: body,
                              headers: { "CONTENT_TYPE" => "application/json",
@@ -205,7 +204,6 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert @project.reload.integrity_passed?
-      assert_equal 8, @project.integrity_trust_score
     end
   end
 
@@ -245,7 +243,6 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
     assert_response :success
     @project.reload
     assert @project.integrity_pending?
-    assert_nil @project.integrity_trust_score
     assert_nil @project.integrity_reason
     assert @project.events.any? { it.body.to_s.include?("reverted on Telescreen") }
 
@@ -286,15 +283,15 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
     assert @project.reload.integrity_failed?
   end
 
-  test "a reviewer sees the trust score and the fraud review link but not the reason" do
-    post_outcome(status: "rejected", trustScore: 3, reason: "Internal note: matches a banned account.")
+  test "a reviewer sees the result and the fraud review link but not the reason" do
+    post_outcome(status: "rejected", reason: "Internal note: matches a banned account.")
 
     sign_in_as(create_reviewer)
     get review_project_path(@project)
 
     assert_response :success
     save_artifact("review_page_as_reviewer.html", response.body)
-    assert_includes response.body, "3 / 10"
+    assert_includes response.body, "Not passed"
     assert_not_includes response.body, "matches a banned account"
     assert_includes response.body, "https://telescreen.hackclub.com/robert/by-slug/voyage/projects/joe-1"
     assert_not_includes @project.reload.events.map(&:body).join, "matches a banned account"
@@ -308,7 +305,7 @@ class IntegrityCheckTest < ActionDispatch::IntegrationTest
   end
 
   test "a super admin sees the reason" do
-    post_outcome(status: "rejected", trustScore: 3, reason: "Internal note: matches a banned account.")
+    post_outcome(status: "rejected", reason: "Internal note: matches a banned account.")
 
     sign_in_as(create_user(role: :super_admin))
     get review_project_path(@project)

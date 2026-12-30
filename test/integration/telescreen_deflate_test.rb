@@ -27,7 +27,7 @@ class TelescreenDeflateTest < ActionDispatch::IntegrationTest
   def post_outcome(hours: nil, status: "approved", at: "2026-12-10T10:00:00Z")
     post fraud_webhook_path,
          params: { event: "outcome.set", projectId: "ts-1",
-                   outcome: { status: status, trustScore: 6, reason: "Some padding.", reviewedAt: at,
+                   outcome: { status: status, reason: "Some padding.", reviewedAt: at,
                               reviewFields: hours ? { FIELD => hours } : {} } },
          as: :json
     assert_response :ok

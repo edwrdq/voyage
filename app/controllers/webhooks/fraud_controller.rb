@@ -58,7 +58,6 @@ module Webhooks
 
         project.store_integrity!(
           passed: passed,
-          trust_score: outcome[:trustScore].presence&.to_i,
           reason: outcome[:reason].presence,
           at: reviewed_at,
           deflate_seconds: deflate

@@ -45,7 +45,7 @@ class ReviewOutcomeMessagesTest < ActionDispatch::IntegrationTest
   def fail_integrity
     post fraud_webhook_path,
          params: { event: "outcome.set", projectId: "joe-1",
-                   outcome: { status: "rejected", trustScore: 12, reason: "Commit times look scripted.",
+                   outcome: { status: "rejected", result: "fraud", reason: "Commit times look scripted.",
                               reviewedAt: Time.current.iso8601 } },
          as: :json
     assert_response :success
