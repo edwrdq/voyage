@@ -3,7 +3,7 @@
 class SlackDrop
   module Affirm
     TITLE = "Claim your prize"
-    WORD = "AFFIRM"
+    WORD = "YES"
 
     def self.deal = {}
 

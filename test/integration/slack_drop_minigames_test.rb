@@ -60,20 +60,21 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     assert_equal 1, @bob.ledger_entries.slack_drop.count
   end
 
-  test "typing AFFIRM claims the coins, and any other word can be retried" do
+  test "typing YES to affirm claims the prize, and any other word can be retried" do
     drop = make_drop("coins", "affirm")
     claim(drop, "UALICE")
     view = @opened.last["view"]
-    assert_equal "Type AFFIRM to claim 2 coins", view["blocks"].sole.dig("label", "text")
+    assert_equal "In 2027, 2 coins will be coming your way", view["blocks"].first.dig("text", "text")
+    assert_equal "Type YES to affirm", view["blocks"].last.dig("label", "text")
     save_artifact("game_affirm", view)
 
-    submit(view, { "word" => "confirm" }, "UALICE")
+    submit(view, { "word" => "no" }, "UALICE")
     retry_view = response.parsed_body["view"]
     assert_includes retry_view.to_json, "That's not the word."
     assert_nil drop.reload.claimed_at
     save_artifact("game_affirm_retry", retry_view)
 
-    submit(retry_view, { "word" => " affirm " }, "UALICE")
+    submit(retry_view, { "word" => " yes " }, "UALICE")
     assert_includes response.parsed_body["view"].to_json, "You've won 2 coins."
     assert_equal @alice, drop.reload.claimed_by
     assert_equal 2, @alice.ledger_entries.slack_drop.sum(:coins)
@@ -81,8 +82,8 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     gem_drop = make_drop("gem", "affirm")
     claim(gem_drop, "UALICE")
     gem_view = @opened.last["view"]
-    assert_equal "Type AFFIRM to claim a gem", gem_view["blocks"].sole.dig("label", "text")
-    submit(gem_view, { "word" => "AFFIRM" }, "UALICE")
+    assert_equal "In 2027, a gem will be coming your way", gem_view["blocks"].first.dig("text", "text")
+    submit(gem_view, { "word" => "YES" }, "UALICE")
     assert_equal @alice, gem_drop.reload.claimed_by
     assert_equal 1, @alice.ledger_entries.slack_drop.sum(:gems)
   end
