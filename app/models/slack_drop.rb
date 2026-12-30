@@ -14,7 +14,7 @@ class SlackDrop < ApplicationRecord
   FAIRGROUNDS_PRIZES = %w[shells message_boat].freeze
   # Nil is a plain claim button.
   GAMES_FOR = {
-    "coins" => [ nil, "coin_flip", "customs", "captcha" ],
+    "coins" => [ nil, "coin_flip", "customs", "captcha", "affirm" ],
     "shells" => %w[coin_flip customs captcha memory],
     "message_boat" => %w[captcha memory dig],
     "gem" => %w[memory dig],
@@ -53,7 +53,8 @@ class SlackDrop < ApplicationRecord
 
   enum :kind, { huddle: 0, messages: 1 }, validate: true
   enum :prize, { coins: 0, shells: 1, message_boat: 2, gem: 3, bait: 4 }, prefix: true, validate: true
-  enum :game, { coin_flip: 0, customs: 1, captcha: 2, memory: 3, dig: 4 }, prefix: true, validate: { allow_nil: true }
+  enum :game, { coin_flip: 0, customs: 1, captcha: 2, memory: 3, dig: 4, affirm: 5 },
+       prefix: true, validate: { allow_nil: true }
 
   belongs_to :slack_huddle, optional: true
   belongs_to :claimed_by, class_name: "User", optional: true

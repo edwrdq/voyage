@@ -60,6 +60,25 @@ class SlackDropMinigamesTest < ActionDispatch::IntegrationTest
     assert_equal 1, @bob.ledger_entries.slack_drop.count
   end
 
+  test "typing AFFIRM claims the coins, and any other word can be retried" do
+    drop = make_drop("coins", "affirm")
+    claim(drop, "UALICE")
+    view = @opened.last["view"]
+    assert_equal "Type AFFIRM to claim your coins", view["blocks"].sole.dig("label", "text")
+    save_artifact("game_affirm", view)
+
+    submit(view, { "word" => "confirm" }, "UALICE")
+    retry_view = response.parsed_body["view"]
+    assert_includes retry_view.to_json, "That's not the word."
+    assert_nil drop.reload.claimed_at
+    save_artifact("game_affirm_retry", retry_view)
+
+    submit(retry_view, { "word" => " affirm " }, "UALICE")
+    assert_includes response.parsed_body["view"].to_json, "You've won 2 coins."
+    assert_equal @alice, drop.reload.claimed_by
+    assert_equal 2, @alice.ledger_entries.slack_drop.sum(:coins)
+  end
+
   test "a wrong captcha deals a new round, and the answer never reaches Slack" do
     drop = make_drop("coins", "captcha")
     claim(drop, "UALICE")
