@@ -1,4 +1,4 @@
-<%# locals: (projects:, waiting:, group: nil, reship_ids: Set.new) %>
+<%# locals: (projects:, waiting:, group: nil, reship_ids: Set.new, flag_reasons: {}) %>
 <div class="overflow-x-auto" tabindex="0">
   <table class="table table--tight table--stack sm:min-w-160">
     <thead class="caps-label">
@@ -43,6 +43,7 @@
               <% if project.description.present? %>
                 <p class="text-xs text-ink-700"><%= truncate(project.description, length: 140) %></p>
               <% end %>
+              <%= render "review/projects/flag_reasons", reasons: flag_reasons.fetch(project.id, []), length: 200 %>
               <% others = project.assigned_reviewers.reject { |reviewer| reviewer.id == current_user.id } %>
               <% if kinds.any? || others.any? %>
                 <p class="text-xs text-ink-500">

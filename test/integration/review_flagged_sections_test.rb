@@ -74,7 +74,63 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Coins will be released after the fraud check."
   end
 
+  # Ways this could go wrong: a check still on its way listed as unsent, a note from an earlier ship counted, a member's own
+  # comment matched, the reason hidden because the project was already flagged, or an old flag shown as the current reason.
+  test "an approved project whose fraud check could not be sent waits on an admin and says why" do
+    unsent = approved("No Hackatime id", integrity: :unchecked)
+    hold_unsent(unsent)
+    flagged_first = approved("Flagged before the send failed", integrity: :unchecked)
+    flagged_first.flag!(actor: create_reviewer(name: "Hornet"), body: "Padded commits.")
+    hold_unsent(flagged_first)
+    old_ship = approved("Unsent on its last ship", integrity: :unchecked)
+    hold_unsent(old_ship)
+    old_ship.update_columns(shipped_at: 1.minute.from_now)
+    typed = approved("Typed by a reviewer", integrity: :unchecked)
+    typed.flag!(actor: create_reviewer, body: "#{ProjectEvent::UNSENT_INTEGRITY_CHECK}: a guess.")
+    in_review = create_shipped_project(title: "Unsent, not approved")
+    hold_unsent(in_review)
+
+    get review_root_path(list: "flagged")
+    save_page "review_flagged_reasons"
+
+    assert_equal [ unsent, flagged_first ].map(&:title).sort, titles("admin-review").sort
+    assert_equal [ old_ship, typed, in_review ].map(&:title).sort, titles("queue").sort
+    assert_select "[data-section=admin-review] .review-card", text: /Approved, awaiting admin/, count: 2
+    assert_select "[data-section=admin-review] [data-flag-reason]", text: /the owner has no Hackatime id/, count: 2
+    assert_select "[data-section=admin-review] [data-flag-reason]", text: /Flagged by Hornet:\s+Padded commits\./, count: 1
+
+    get review_root_path(list: "flagged", view: "list")
+    assert_select "[data-section=admin-review] tbody [data-flag-reason]", count: 3
+
+    get review_project_path(flagged_first)
+    save_page "review_flagged_reasons_project"
+    assert_select ".review-decision [data-flag-reason]", count: 2
+
+    sign_in_as unsent.user
+    get project_path(unsent)
+    assert_includes response.body, "Its reward will be released after admin review."
+    assert_not_includes response.body, ProjectEvent::UNSENT_INTEGRITY_CHECK
+  end
+
+  test "only the current flag's reason is shown" do
+    project = create_shipped_project(title: "Flagged twice")
+    project.flag!(actor: create_reviewer, body: "First concern.")
+    project.unflag!(actor: create_user(admin: true), body: "Fine.")
+    project.flag!(actor: create_reviewer, body: "Second concern.")
+
+    get review_root_path(list: "flagged")
+
+    assert_select "[data-flag-reason]", text: /Second concern/, count: 1
+    assert_select "[data-flag-reason]", text: /First concern/, count: 0
+  end
+
   private
+
+  def hold_unsent(project)
+    project.user.update_columns(hackatime_user_id: nil)
+    with_fraud { Fraud::Submitter.call(project) }
+    project.reload
+  end
 
   def approved(title, integrity: :pending)
     project = create_shipped_project(title: title)
