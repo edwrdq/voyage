@@ -52,7 +52,7 @@ class ReviewFlaggedSectionsTest < ActionDispatch::IntegrationTest
     save_page "owner_awaiting_admin_review"
 
     assert_includes response.body, "Approved, awaiting admin"
-    assert_includes response.body, "Its reward is held while an admin checks it."
+    assert_includes response.body, "Its reward will be released after admin review."
     assert_not_includes response.body, "The fraud check is by hand"
   end
 
