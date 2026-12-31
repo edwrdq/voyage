@@ -79,15 +79,16 @@
 
 <%= turbo_frame_tag "unanswered_comments", class: "block", data: { turbo_action: "replace" } do %>
   <% if @unanswered_comments.any? %>
-    <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4", padded: true) do %>
-      <ul class="space-y-1">
+    <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4 outline-none", dense: true, tabindex: -1,
+          autofocus: turbo_frame_request_id.present?, aria: { label: "Unanswered comments" }) do %>
+      <ul class="divide-y divide-ink-200">
         <% @unanswered_comments.each do |comment| %>
           <li class="flex items-center justify-between gap-3 text-sm">
-            <div class="min-w-0 break-words">
+            <div class="min-w-0 break-words py-1.5">
               <%= link_to comment.project.title, review_project_path(comment.project, anchor: dom_id(comment)),
                     class: "link", data: { turbo_frame: "_top" } %>
               <span class="text-ink-500">· <%= comment.author.display_name %>: <%= comment.body.truncate(120) %> ·
-                <time datetime="<%= comment.created_at.iso8601 %>" title="<%= l comment.created_at, format: :long %>"><%= time_ago_in_words(comment.created_at) %> ago</time></span>
+                <time class="whitespace-nowrap" datetime="<%= comment.created_at.iso8601 %>" title="<%= l comment.created_at, format: :long %>"><%= time_ago_in_words(comment.created_at) %> ago</time></span>
             </div>
             <% unless comment.author_id == current_user.id %>
               <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "Close",

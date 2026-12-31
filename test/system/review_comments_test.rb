@@ -67,6 +67,7 @@ class ReviewCommentsSystemTest < ApplicationSystemTestCase
       click_link "Next"
       assert_text "Question 6"
       assert_no_text "Question 5"
+      assert_selector "section[aria-label='Unanswered comments']", focused: true
       click_button "Close conversation on Project 6"
       assert_text "Question 5"
       assert_no_text "Question 6"
