@@ -401,7 +401,8 @@ class Project < ApplicationRecord
         # Every ship gets its own integrity check; clearing the Telescreen id drops late outcomes for the last one.
         assign_attributes(integrity_status: :unchecked, integrity_checked_at: nil,
                           integrity_reason: nil, integrity_deflate_seconds: nil, fraud_project_id: nil)
-        self.flagged_at = nil if integrity_flagged? || flagged_with?(APPROVED_ELSEWHERE_FLAG)
+        self.flagged_at = nil if integrity_flagged? || flagged_with?(APPROVED_ELSEWHERE_FLAG) ||
+                                 flagged_with?(SUBMITTED_ELSEWHERE_FLAG)
         save!(context: :ship)
         details = check_run ? { "check_run_id" => check_run.id, "acknowledged_checks" => acknowledged_checks } : nil
         events.create!(actor: actor, kind: kind, visibility: :shared, details: details,
@@ -730,6 +731,7 @@ class Project < ApplicationRecord
   DEDUCTION_FLAG = "deduction"
   COULD_NOT_REVIEW_FLAG = "could_not_review"
   APPROVED_ELSEWHERE_FLAG = "approved_elsewhere"
+  SUBMITTED_ELSEWHERE_FLAG = "submitted_to_other_programs"
 
   def deduction_hours_missing? = integrity_deduction_pending? && integrity_deflate_seconds.to_i.zero?
 
@@ -1046,7 +1048,8 @@ class Project < ApplicationRecord
   private def flag_kind(note)
     return :unsent if note.unsent_integrity_check?
 
-    [ DEDUCTION_FLAG, COULD_NOT_REVIEW_FLAG, APPROVED_ELSEWHERE_FLAG ].find { |detail| note.details&.dig(detail) }
+    [ DEDUCTION_FLAG, COULD_NOT_REVIEW_FLAG, APPROVED_ELSEWHERE_FLAG, SUBMITTED_ELSEWHERE_FLAG ]
+      .find { |detail| note.details&.dig(detail) }
   end
 
   def flag!(actor:, body:, details: nil)
@@ -1072,11 +1075,32 @@ class Project < ApplicationRecord
 
     with_lock do
       next false unless decidable? && check_run.matches?(self)
-      next false if events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", APPROVED_ELSEWHERE_FLAG ])
+      next false if noted_this_ship?(APPROVED_ELSEWHERE_FLAG)
 
       flag_or_comment!(result.message.truncate(ProjectEvent::MAX_BODY_LENGTH), APPROVED_ELSEWHERE_FLAG)
       true
     end
+  end
+
+  # Once per ship, like flag_approved_elsewhere!. A lookup made for an earlier ship is dropped.
+  def flag_submitted_elsewhere!(fraud_id, submissions)
+    start = user.counting_start_on
+    submissions = submissions.select { |submission| submission.submitted_on >= start } if start
+    return false if submissions.empty?
+
+    with_lock do
+      next false unless decidable? && fraud_project_id == fraud_id
+      next false if noted_this_ship?(SUBMITTED_ELSEWHERE_FLAG)
+
+      programs = submissions.map { |submission| "#{submission.program} on #{submission.submitted_on}" }.to_sentence
+      body = "Telescreen shows that this repository was also submitted to #{programs}."
+      flag_or_comment!(body.truncate(ProjectEvent::MAX_BODY_LENGTH), SUBMITTED_ELSEWHERE_FLAG)
+      true
+    end
+  end
+
+  def noted_this_ship?(detail)
+    events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", detail ])
   end
 
   def unflag!(actor:, body:)
