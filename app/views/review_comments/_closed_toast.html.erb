@@ -1,0 +1,8 @@
+<%# locals: (comment:, frame:) %>
+<div class="toast-stack" id="closed_conversation_toast" role="status" aria-live="polite">
+  <%= render Ui::ToastComponent.new("Conversation closed", tone: :success, delay: 10_000) do %>
+    <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "Undo",
+          href: restore_review_decision_comment_path(comment.project_event_id, comment, comments_page: params[:comments_page]),
+          form: { data: { turbo_frame: frame, action: "turbo:submit-end->toast#dismiss" }.compact }) %>
+  <% end %>
+</div>

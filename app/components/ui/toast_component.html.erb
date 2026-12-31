@@ -2,6 +2,7 @@
      data-action="mouseenter->toast#stop mouseleave->toast#start focusin->toast#stop focusout->toast#start"<%= tag.attributes(role: "alert") if tone == :alert %>>
   <span class="toast__glyph" aria-hidden="true"><%= render Ui::IconComponent.new(glyph) %></span>
   <span class="toast__text"><%= message %></span>
+  <%= content %>
   <% if dismissible? %>
     <button type="button" class="toast__dismiss tap-target" data-action="toast#dismiss"
             aria-label="Dismiss notification"><%= render Ui::IconComponent.new(:x_mark) %></button>
