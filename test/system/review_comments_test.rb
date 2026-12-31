@@ -52,7 +52,7 @@ class ReviewCommentsSystemTest < ApplicationSystemTestCase
 
   test "a reviewer pages through unanswered comments and closes them from the queue" do
     @decision.review_comments.create!(author: @owner, body: "Question 1")
-    (2..6).each do |number|
+    (2..7).each do |number|
       project = create_shipped_project(user: @owner, title: "Project #{number}")
       project.reject!(reviewer: @reviewer, reason: "The demo link is broken.")
       project.events.rejected.sole.review_comments.create!(author: @owner, body: "Question #{number}")
@@ -68,6 +68,9 @@ class ReviewCommentsSystemTest < ApplicationSystemTestCase
       assert_text "Question 6"
       assert_no_text "Question 5"
       assert_selector "section[aria-label='Unanswered comments']", focused: true
+      click_button "Close conversation on Project 7"
+      assert_no_text "Question 7"
+      assert_text "Question 6"
       click_button "Close conversation on Project 6"
       assert_text "Question 5"
       assert_no_text "Question 6"
@@ -75,9 +78,28 @@ class ReviewCommentsSystemTest < ApplicationSystemTestCase
       click_button "Close conversation on Tide Clock"
       assert_no_text "Question 1"
       assert_text "Question 2"
-      click_link "Project 2"
     end
-    assert_selector "h1", text: "Project 2"
+    assert_selector ".toast", text: "Conversation closed", count: 1
+    screenshot("review_comments_queue_undo")
+    within(".toast") { click_button "Undo" }
+    within("#unanswered_comments") { assert_text "Question 1" }
+    assert_no_selector ".toast"
+
+    ReviewComment.where.not(project_event: @decision).update_all(dismissed_at: Time.current)
+    visit review_root_path
+    click_button "Close conversation on Tide Clock"
+    assert_no_text "Unanswered comments"
+    within(".toast") { click_button "Undo" }
+    within("#unanswered_comments") { click_link "Tide Clock" }
+    assert_selector "h1", text: "Tide Clock"
+
+    thread = "#thread_project_event_#{@decision.id}"
+    within(thread) { click_button "Close conversation" }
+    within(thread) { assert_no_text "Needs reply" }
+    screenshot("review_comments_thread_undo")
+    within(".toast") { click_button "Undo" }
+    within(thread) { assert_text "Needs reply" }
+    assert_no_selector ".toast"
 
     @decision.review_comments.create!(author: @owner, body: "Another question")
     page.current_window.resize_to(MobileViewport::WIDTH, MobileViewport::HEIGHT)

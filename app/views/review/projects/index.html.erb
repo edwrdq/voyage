@@ -77,7 +77,11 @@
   <% end %>
 <% end %>
 
-<%= turbo_frame_tag "unanswered_comments", class: "block", data: { turbo_action: "replace" } do %>
+<%= turbo_frame_tag "unanswered_comments", class: "block" do %>
+  <% if @closed_comment %>
+    <%= turbo_stream.append_all "body", partial: "review_comments/closed_toast",
+          locals: { comment: @closed_comment, frame: "unanswered_comments" } %>
+  <% end %>
   <% if @unanswered_comments.any? %>
     <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4 outline-none", dense: true, tabindex: -1,
           autofocus: turbo_frame_request_id.present?, aria: { label: "Unanswered comments" }) do %>
@@ -92,7 +96,7 @@
             </div>
             <% unless comment.author_id == current_user.id %>
               <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "Close",
-                    href: dismiss_review_decision_comment_path(comment.project_event, comment),
+                    href: dismiss_review_decision_comment_path(comment.project_event, comment, comments_page: @unanswered_comments.page),
                     aria: { label: "Close conversation on #{comment.project.title}" }) %>
             <% end %>
           </li>

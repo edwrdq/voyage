@@ -163,6 +163,12 @@ class ReviewCommentsTest < ActionDispatch::IntegrationTest
     patch dismiss_review_decision_comment_path(@decision, question)
     assert_unanswered(nil)
 
+    sign_in_as @owner
+    patch restore_review_decision_comment_path(@decision, question)
+    assert_response :not_found
+    sign_in_as @other_reviewer
+    assert_unanswered(nil)
+
     @decision.review_comments.create!(author: @owner, body: "One more thing.")
     assert_unanswered(/One more thing/)
     comment_on(@decision, "Sure.")

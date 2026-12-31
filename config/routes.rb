@@ -77,6 +77,7 @@ Rails.application.routes.draw do
   resources :review_decisions, only: [] do
     resources :comments, only: %i[create destroy], controller: "review_comments" do
       patch :dismiss, on: :member
+      patch :restore, on: :member
     end
   end
 

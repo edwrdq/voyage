@@ -53,6 +53,7 @@ module Review
       @returns_to_me = params[:deleted].present? ? returns : kept
       @unanswered_comments = paginate(ReviewComment.awaiting_reply.includes(:author, project_event: :project).oldest_first,
                                       param: :comments_page, per: 5)
+      @closed_comment = ReviewComment.find_by(id: flash[:closed_comment_id]) if flash[:closed_comment_id]
     end
 
     def show
