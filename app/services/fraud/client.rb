@@ -57,7 +57,7 @@ module Fraud
       body = call(:get, "#{PROJECTS_PATH}/#{ERB::Util.url_encode(id)}/other-submissions").body
       rows = body.is_a?(Hash) ? Array(body["submissions"]).grep(Hash) : []
       rows.filter_map do |row|
-        program = row["program"].to_s.strip.presence
+        program = row["program"].to_s.strip.truncate(100).presence
         submitted_on = Date.iso8601(row["submittedAt"].to_s.first(10))
         OtherSubmission.new(program: program, submitted_on: submitted_on) if program
       rescue Date::Error

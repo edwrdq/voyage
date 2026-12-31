@@ -1075,14 +1075,15 @@ class Project < ApplicationRecord
 
     with_lock do
       next false unless decidable? && check_run.matches?(self)
-      next false if noted_this_ship?(APPROVED_ELSEWHERE_FLAG)
+      next false if events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", APPROVED_ELSEWHERE_FLAG ])
 
       flag_or_comment!(result.message.truncate(ProjectEvent::MAX_BODY_LENGTH), APPROVED_ELSEWHERE_FLAG)
       true
     end
   end
 
-  # Once per ship, like flag_approved_elsewhere!. A lookup made for an earlier ship is dropped.
+  # Once per program and ship, so a flag an admin cleared only comes back for another program. The body lists every
+  # program because flag_reasons shows only the newest note.
   def flag_submitted_elsewhere!(fraud_id, submissions)
     start = user.counting_start_on
     submissions = submissions.select { |submission| submission.submitted_on >= start } if start
@@ -1090,17 +1091,24 @@ class Project < ApplicationRecord
 
     with_lock do
       next false unless decidable? && fraud_project_id == fraud_id
-      next false if noted_this_ship?(SUBMITTED_ELSEWHERE_FLAG)
 
-      programs = submissions.map { |submission| "#{submission.program} on #{submission.submitted_on}" }.to_sentence
-      body = "Telescreen shows that this repository was also submitted to #{programs}."
-      flag_or_comment!(body.truncate(ProjectEvent::MAX_BODY_LENGTH), SUBMITTED_ELSEWHERE_FLAG)
+      programs = submissions.map(&:program)
+      next false if (programs - programs_noted_this_ship).empty?
+
+      list = submissions.map { |submission| "#{submission.program} on #{submission.submitted_on}" }.to_sentence
+      body = "Telescreen shows that this repository was also submitted to #{list}."
+      flag_or_comment!(body.truncate(ProjectEvent::MAX_BODY_LENGTH), SUBMITTED_ELSEWHERE_FLAG, "programs" => programs)
       true
     end
   end
 
-  def noted_this_ship?(detail)
-    events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", detail ])
+  # A comment beside a fraud flag stops counting once that flag is lowered automatically, since no admin acted on it.
+  private def programs_noted_this_ship
+    this_ship = events.where(created_at: shipped_at..)
+    lowered_id = this_ship.where(kind: :unflagged, actor_id: nil).maximum(:id).to_i
+    this_ship.where("details->>? = 'true'", SUBMITTED_ELSEWHERE_FLAG)
+             .reject { |note| note.commented? && note.id < lowered_id }
+             .flat_map { |note| note.details["programs"] }
   end
 
   def unflag!(actor:, body:)
@@ -1425,10 +1433,11 @@ class Project < ApplicationRecord
   end
 
   # A project already flagged for something else keeps that flag; the outcome is noted beside it.
-  def flag_or_comment!(body, detail)
-    return events.create!(kind: :commented, visibility: :internal, body: body, details: { detail => true }) if flagged?
+  def flag_or_comment!(body, detail, extra = {})
+    details = { detail => true, **extra }
+    return events.create!(kind: :commented, visibility: :internal, body: body, details: details) if flagged?
 
-    flag!(actor: nil, body: body, details: { detail => true })
+    flag!(actor: nil, body: body, details: details)
   end
 
   def lower_outdated_integrity_flag!
