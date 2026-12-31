@@ -59,6 +59,8 @@ module Quests
 
       monday = week_of(on)
       return if Setting.current.program_over?(monday)
+      # Connecting Hackatime imports days from before the member signed up.
+      return if monday < week_of(user.created_at.in_time_zone(user.time_zone_or_default))
 
       board(user, on: on).select(&:complete?).each do |standing|
         completion = WeeklyQuestCompletion.create_or_find_by!(user: user, quest_key: standing.key, week_of: monday)
