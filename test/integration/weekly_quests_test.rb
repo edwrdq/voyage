@@ -47,6 +47,22 @@ class WeeklyQuestsTest < ActionDispatch::IntegrationTest
     assert_equal 1, LedgerEntry.find_by!(source: completion).coins
   end
 
+  test "imported Hackatime time pays from the week the member signed up, in their time zone, and not before" do
+    # Already Monday 12 October in UTC, still Sunday 11 October in New York.
+    travel_to Time.utc(2026, 10, 12, 2)
+    @user = create_user(username: "tiso", time_zone: "America/New_York")
+    ActivityDay.record!(user: @user, on: Date.new(2026, 10, 4), seconds: 9 * 3600)
+    assert_equal 0, weekly_paid("weekly_hours")
+
+    ActivityDay.record!(user: @user, on: Date.new(2026, 10, 5), seconds: 6 * 3600)
+
+    assert_equal [ Date.new(2026, 10, 5) ], WeeklyQuestCompletion.where(user: @user).pluck(:week_of)
+    assert_equal 1, weekly_paid("weekly_hours")
+    FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
+    File.write(Rails.root.join("tmp/screenshots/weekly_hours_since_signup.json"),
+               WeeklyQuestCompletion.where(user: @user).pluck(:quest_key, :week_of).to_json)
+  end
+
   test "the devlog quest pays when a devlog is posted, and a rejection in a later week takes it back" do
     devlog = create_devlog(create_project(user: @user))
     assert_equal 1, weekly_paid("weekly_devlog")
