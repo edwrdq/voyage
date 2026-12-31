@@ -24,8 +24,10 @@ class ReviewCommentsController < ApplicationController
   end
 
   def dismiss
-    comment = @decision.review_comments.find_by(id: params[:id])
-    comment&.update!(dismissed_at: Time.current)
+    latest = @decision.review_comments.oldest_first.last
+    comment = latest if latest&.id == params[:id].to_i && latest.awaiting_reply?
+    # Every open comment is closed, so deleting the latest one can't bring the conversation back.
+    @decision.review_comments.where(author: comment.author, dismissed_at: nil).update_all(dismissed_at: Time.current) if comment
     if turbo_frame_request?
       flash[:closed_comment_id] = comment&.id
       return redirect_to_queue
@@ -35,7 +37,8 @@ class ReviewCommentsController < ApplicationController
   end
 
   def restore
-    @decision.review_comments.find_by(id: params[:id])&.update!(dismissed_at: nil)
+    closed_at = @decision.review_comments.find_by(id: params[:id])&.dismissed_at
+    @decision.review_comments.where(dismissed_at: closed_at).update_all(dismissed_at: nil) if closed_at
     return redirect_to_queue if turbo_frame_request?
 
     replace_thread
@@ -52,7 +55,10 @@ class ReviewCommentsController < ApplicationController
   # 404 rather than 403: whether a project was reviewed isn't public.
   def set_decision
     @decision = ProjectEvent.find(params[:review_decision_id])
-    raise ActionController::RoutingError, "Not Found" unless @decision.discussable_by?(current_user)
+    return if @decision.discussable_by?(current_user)
+    return redirect_to_queue if turbo_frame_request? && can_review?
+
+    raise ActionController::RoutingError, "Not Found"
   end
 
   def owner? = @decision.project.user_id == current_user.id

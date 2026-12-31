@@ -175,6 +175,40 @@ class ReviewCommentsTest < ActionDispatch::IntegrationTest
     assert_unanswered(nil)
   end
 
+  test "closing covers the whole conversation and does nothing on an outdated page" do
+    first = @decision.review_comments.create!(author: @owner, body: "First question")
+    second = @decision.review_comments.create!(author: @owner, body: "Second question")
+    frame = { "Turbo-Frame" => "unanswered_comments" }
+    sign_in_as @reviewer
+
+    patch dismiss_review_decision_comment_path(@decision, first), headers: frame
+    follow_redirect!(headers: frame)
+    assert_no_match(/Conversation closed/, response.body)
+    assert_unanswered(/Second question/)
+
+    patch dismiss_review_decision_comment_path(@decision, second), headers: frame
+    follow_redirect!(headers: frame)
+    assert_match(/Conversation closed/, response.body)
+    assert_equal 2, @decision.review_comments.where.not(dismissed_at: nil).count
+
+    patch dismiss_review_decision_comment_path(@decision, second), headers: frame
+    follow_redirect!(headers: frame)
+    assert_no_match(/Conversation closed/, response.body)
+
+    patch restore_review_decision_comment_path(@decision, second), headers: frame
+    assert_equal 0, @decision.review_comments.where.not(dismissed_at: nil).count
+
+    patch dismiss_review_decision_comment_path(@decision, second), headers: frame
+    second.destroy!
+    assert_unanswered(nil)
+
+    @project.update_column(:deleted_at, Time.current)
+    patch restore_review_decision_comment_path(@decision, first), headers: frame
+    assert_redirected_to review_root_path
+    patch restore_review_decision_comment_path(@decision, first)
+    assert_response :not_found
+  end
+
   private
 
   def comment_on(decision, body) = post(review_decision_comments_path(decision), params: { body: body })
