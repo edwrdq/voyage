@@ -9,7 +9,7 @@ class TelescreenDeductionTest < ApplicationSystemTestCase
     record_ship_hours(project, seconds: 10 * 3600)
     project.approve!(reviewer: admin, message: "Good.", justification: nil,
                      hours: project.next_hour_review(reviewer: admin))
-    project.store_integrity!(passed: true, trust_score: 6, deflate_seconds: 4 * 3600)
+    project.store_integrity!(passed: true, deflate_seconds: 4 * 3600)
     project.apply_integrity!(passed: true)
 
     sign_in_as admin
@@ -23,5 +23,31 @@ class TelescreenDeductionTest < ApplicationSystemTestCase
     assert_text "Deduction approved. Payout released."
     assert project.reload.reward_released?
     assert_equal 6.0, project.approved_hours
+  end
+
+  test "an admin sees a deduction without hours and a project that couldn't be reviewed" do
+    project = create_shipped_project(repo_url: "https://example.com/repo")
+    admin = create_user(admin: true)
+    record_ship_hours(project, seconds: 10 * 3600)
+    project.approve!(reviewer: admin, message: "Good.", justification: nil,
+                     hours: project.next_hour_review(reviewer: admin))
+    project.store_integrity!(passed: true, deflate_seconds: 0)
+    project.apply_integrity!(passed: true)
+
+    sign_in_as admin
+    page.current_window.resize_to(1440, 900)
+    visit review_project_path(project)
+    assert_text "passed this project with a deduction but didn't give the hours to deduct."
+    assert_field "Approved hours", with: ""
+    screenshot "review-page/hours-deduction-missing"
+
+    project.store_integrity!(passed: false, could_not_review: true)
+    project.apply_integrity!(passed: false)
+    visit review_project_path(project)
+    assert_text "Couldn't review"
+    screenshot "review-page/could-not-review"
+    visit admin_project_path(project)
+    assert_button "Release payout"
+    screenshot "admin-project/could-not-review"
   end
 end

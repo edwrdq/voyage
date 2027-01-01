@@ -24,10 +24,10 @@ class TelescreenDeflateTest < ActionDispatch::IntegrationTest
     @project.reload
   end
 
-  def post_outcome(hours: nil, status: "approved", at: "2026-12-10T10:00:00Z")
+  def post_outcome(hours: nil, status: "approved", at: "2026-12-10T10:00:00Z", result: nil)
     post fraud_webhook_path,
          params: { event: "outcome.set", projectId: "ts-1",
-                   outcome: { status: status, trustScore: 6, reason: "Some padding.", reviewedAt: at,
+                   outcome: { status: status, result: result, reason: "Some padding.", reviewedAt: at,
                               reviewFields: hours ? { FIELD => hours } : {} } },
          as: :json
     assert_response :ok
@@ -204,6 +204,54 @@ class TelescreenDeflateTest < ActionDispatch::IntegrationTest
 
     assert @project.integrity_passed?
     assert @project.reward_released?
+  end
+
+  test "a deduction without readable hours is held until an admin enters the approved hours" do
+    approve!
+    post_outcome(result: "pass_with_deduction")
+    post_outcome(result: "pass_with_deduction")
+
+    assert @project.integrity_deduction_pending?
+    assert_equal 1, @project.events.where(kind: :flagged).count
+    assert_equal 0, paid_coins
+
+    sign_in_as(@admin)
+    get review_project_path(@project)
+    assert_select "input[name='deduction[hours]']:not([value])"
+    assert_includes response.body, "Not given"
+    FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
+    File.write(Rails.root.join("tmp/screenshots/telescreen_deduction_without_hours.html"), response.body)
+
+    approve_deduction("")
+    assert_equal 0, paid_coins
+
+    approve_deduction("7.0")
+    assert_not @project.flagged?
+    assert_equal ShopItem.coins_for_hours(7.0), paid_coins
+
+    post_outcome(result: "pass_with_deduction")
+    assert @project.integrity_passed?
+  end
+
+  test "a pass changed to a deduction without hours takes the payout back" do
+    approve!
+    post_outcome(result: "pass")
+    assert @project.reward_released?
+
+    post_outcome(result: "pass_with_deduction", at: "2026-12-10T11:00:00Z")
+
+    assert @project.integrity_deduction_pending?
+    assert_not @project.reward_released?
+  end
+
+  test "hours sent later replace a deduction that had none" do
+    approve!
+    post_outcome(result: "pass_with_deduction")
+    post_outcome(result: "pass_with_deduction", hours: 4, at: "2026-12-10T11:00:00Z")
+
+    assert_equal 6 * 3600, @project.proposed_deduction_seconds
+    assert_equal 1, @project.reload.flag_reasons.size
+    assert_match(/4/, @project.flag_reasons.first.body)
   end
 
   test "no field key configured means no hold" do

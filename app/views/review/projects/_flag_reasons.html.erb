@@ -1,0 +1,7 @@
+<%# locals: (project:, reasons:, length: nil, css: "mt-1 text-xs") %>
+<% reasons.each do |reason| %>
+  <p class="<%= css %> break-words text-red-700" data-flag-reason>
+    <span class="font-semibold">Flagged<%= " earlier" if project.flag_reason_outdated?(reason) %><%= " by #{reason.actor.display_name}" if reason.actor %>:</span>
+    <%= length ? truncate(reason.body, length: length) : reason.body %>
+  </p>
+<% end %>

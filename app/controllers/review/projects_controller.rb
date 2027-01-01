@@ -30,16 +30,24 @@ module Review
         @mine = arranged(mine).to_a if params[:page].to_i <= 1
         claimed_last = review_queue.claimed_last
         @summary = queue_summary(review_queue.all(filtered))
+      elsif @list == "flagged"
+        # Only an admin's decision is left on these.
+        admin_review = flagged.awaiting_admin_release
+        @admin_review = arranged(admin_review).to_a
+        lists["flagged"] = lists["flagged"].where.not(id: admin_review.select(:id))
       end
       @projects = paginate(review_queue.arrange(lists[@list], after_group: claimed_last))
-      @reship_ids = reship_ids(@projects, @mine.to_a)
+      @reship_ids = reship_ids(@projects, @mine.to_a, @admin_review.to_a)
+      @flag_reasons = @list == "flagged" ? Project.flag_reasons([ *@admin_review, *@projects ]) : {}
       returns = ReviewReturn.open.newest_first.joins(:hour_review)
                             .where(hour_reviews: { reviewer_id: current_user.id })
                             .includes(hour_review: :project_including_deleted).to_a
       deleted, kept = returns.partition { it.hour_review.project_including_deleted.deleted? }
       @deleted_returns = deleted.size
       @returns_to_me = params[:deleted].present? ? returns : kept
-      @unanswered_comments = ReviewComment.awaiting_reply.includes(:author, project_event: :project).oldest_first.to_a
+      @unanswered_comments = paginate(ReviewComment.awaiting_reply.includes(:author, project_event: :project).oldest_first,
+                                      param: :comments_page, per: 5)
+      @closed_comment = ReviewComment.find_by(id: flash[:closed_comment_id]) if flash[:closed_comment_id]
     end
 
     def show

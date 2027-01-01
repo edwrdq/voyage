@@ -40,7 +40,7 @@ class LateHackatimeTimeTest < ActionDispatch::IntegrationTest
   test "the sweep after Sunday ends still counts Monday's late time toward that week" do
     travel_to Time.utc(2026, 12, 21, 0, 5) do
       user = connected_user(time_zone: "Europe/London", hackatime_start_on: Date.new(2026, 12, 9),
-                            hackatime_token_expires_at: 2.days.from_now)
+                            hackatime_token_expires_at: 2.days.from_now, created_at: 1.week.ago)
       create_project(user: user, hackatime_names: %w[boat])
       monday = Date.new(2026, 12, 14)
       ActivityDay.record!(user: user, on: monday, seconds: 0)

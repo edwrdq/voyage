@@ -3,9 +3,6 @@
 class ProjectsController < ApplicationController
   include HackatimeProjects
 
-  AGED_OUT_MESSAGE = "You're over 18, so you can't start new projects. " \
-                     "You can still finish and ship what you've started, and spend your coins."
-
   # Attributes the project form shows an error under; anything else needs the toast.
   FIELD_ERRORS = %i[title description repo_url demo_url screenshot].freeze
 
@@ -313,6 +310,6 @@ class ProjectsController < ApplicationController
   def block_when_aged_out
     return if current_user.can_start_projects?
 
-    redirect_to projects_path, alert: AGED_OUT_MESSAGE
+    redirect_to projects_path, alert: current_user.aged_out_message
   end
 end

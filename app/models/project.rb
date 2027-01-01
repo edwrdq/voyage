@@ -51,7 +51,8 @@ class Project < ApplicationRecord
   }.freeze
 
   # deduction_pending: Telescreen passed it with hours to deflate, and an admin has to approve the cut before release.
-  enum :integrity_status, { unchecked: 0, pending: 1, passed: 2, failed: 3, deduction_pending: 4 },
+  # could_not_review: an organizer rejected it on Telescreen without a fraud finding, so staff decide what happens to it.
+  enum :integrity_status, { unchecked: 0, pending: 1, passed: 2, failed: 3, deduction_pending: 4, could_not_review: 5 },
        prefix: :integrity, validate: true
 
   scope :kept, -> { where(deleted_at: nil) }
@@ -74,6 +75,15 @@ class Project < ApplicationRecord
   scope :not_assigned_to, ->(user) { where.not(id: ProjectAssignment.where(reviewer_id: user.id).select(:project_id)) }
   scope :reviewed, -> { where(status: [ :approved, :rejected ]) }
   scope :awaiting_release, -> { approved.where(released_at: nil) }
+  scope :integrity_unsent, lambda {
+    integrity_unchecked.where(ProjectEvent.unsent_integrity_checks.where("project_events.project_id = projects.id")
+                                          .where("project_events.created_at >= projects.shipped_at").arel.exists)
+  }
+  # Approved by a reviewer, and the fraud check has either finished or couldn't be sent.
+  scope :awaiting_admin_release, lambda {
+    awaiting_release.where.not(integrity_status: %i[unchecked pending]).or(awaiting_release.integrity_unsent)
+  }
+  scope :could_not_review_undecided, -> { integrity_could_not_review.submitted.or(integrity_could_not_review.awaiting_release) }
   scope :claimable_by, lambda { |user|
     where("projects.claimed_by_id IS NULL OR projects.claimed_by_id = ? OR projects.claimed_until < ?",
           user.id, Time.current)
@@ -167,6 +177,14 @@ class Project < ApplicationRecord
 
   # Approved by a reviewer but the integrity check hasn't released the reward yet; a reship now would drop that round.
   def awaiting_release? = approved? && !reward_released?
+
+  def awaiting_fraud_check?
+    awaiting_release? && (integrity_pending? || (integrity_unchecked? && !integrity_unsent?))
+  end
+
+  def integrity_unsent?
+    integrity_unchecked? && events.unsent_integrity_checks.exists?(created_at: shipped_at..)
+  end
 
   def coins_awaiting_check
     return 0 unless awaiting_release?
@@ -385,8 +403,9 @@ class Project < ApplicationRecord
         assign_attributes(status: :submitted, shipped_at: Time.current, released_at: nil)
         # Every ship gets its own integrity check; clearing the Telescreen id drops late outcomes for the last one.
         assign_attributes(integrity_status: :unchecked, integrity_checked_at: nil,
-                          integrity_trust_score: nil, integrity_reason: nil, integrity_deflate_seconds: nil,
-                          fraud_project_id: nil)
+                          integrity_reason: nil, integrity_deflate_seconds: nil, fraud_project_id: nil)
+        self.flagged_at = nil if integrity_flagged? || flagged_with?(APPROVED_ELSEWHERE_FLAG) ||
+                                 flagged_with?(SUBMITTED_ELSEWHERE_FLAG)
         save!(context: :ship)
         details = check_run ? { "check_run_id" => check_run.id, "acknowledged_checks" => acknowledged_checks } : nil
         events.create!(actor: actor, kind: kind, visibility: :shared, details: details,
@@ -403,7 +422,8 @@ class Project < ApplicationRecord
     HackatimeRefreshJob.perform_later(id)
     withdraw_integrity_check!(replaced_check, signed_off_by: rejected_by)
     FraudSubmissionJob.perform_later(id)
-    if rejected_by&.can_review? && rejected_by.id != user_id
+    flag_approved_elsewhere!(check_run) if check_run
+    if rejected_by&.can_review? && decidable_by?(rejected_by) && rejected_by.id != user_id
       hand_back_to!(rejected_by)
       Notification.record!(user: rejected_by, actor: actor, kind: :review, subject: self,
                            title: "#{title} was shipped again after you rejected it",
@@ -524,8 +544,10 @@ class Project < ApplicationRecord
   def integrity_blocking?
     return false if integrity_passed?
 
-    integrity_pending? || integrity_failed? || integrity_deduction_pending? || Fraud::Client.configured?
+    integrity_pending? || integrity_rejected? || integrity_deduction_pending? || Fraud::Client.configured?
   end
+
+  def integrity_rejected? = integrity_failed? || integrity_could_not_review?
 
   def reward_released? = released_at.present?
 
@@ -605,23 +627,22 @@ class Project < ApplicationRecord
     paid.sum if paid.any?
   end
 
-  def record_integrity!(passed:, trust_score: nil, reason: nil, at: nil, deflate_seconds: 0)
-    store_integrity!(passed: passed, trust_score: trust_score, reason: reason, at: at,
-                     deflate_seconds: deflate_seconds)
+  def record_integrity!(passed:, reason: nil, at: nil, deflate_seconds: nil)
+    store_integrity!(passed: passed, reason: reason, at: at, deflate_seconds: deflate_seconds)
     apply_integrity!(passed: passed)
   end
 
   # The columns only, so a caller can write them under a row lock and run the side effects after it.
-  def store_integrity!(passed:, trust_score: nil, reason: nil, at: nil, deflate_seconds: 0)
-    deflate = passed && deflate_seconds.to_i.positive? ? deflate_seconds.to_i : nil
-    status = if !passed then :failed
-    elsif deflate then :deduction_pending
+  # deflate_seconds is nil without a deduction, and 0 for one whose hours Telescreen didn't give.
+  def store_integrity!(passed:, reason: nil, at: nil, deflate_seconds: nil, could_not_review: false)
+    status = if could_not_review then :could_not_review
+    elsif !passed then :failed
+    elsif deflate_seconds then :deduction_pending
     else :passed
     end
     self.bypass_submission_lock = true
     update!(integrity_status: status,
-            integrity_deflate_seconds: deflate,
-            integrity_trust_score: trust_score,
+            integrity_deflate_seconds: (deflate_seconds if passed),
             integrity_reason: reason.presence,
             integrity_checked_at: at || Time.current)
   end
@@ -629,10 +650,10 @@ class Project < ApplicationRecord
   # integrity_checked_at keeps the time of the revert, so an older outcome delivered late still loses to it.
   def clear_integrity!(at: nil)
     self.bypass_submission_lock = true
-    own_flag = deduction_flagged?
+    own_flag = integrity_flagged?
     transaction do
-      update!(integrity_status: :pending, integrity_trust_score: nil, integrity_reason: nil,
-              integrity_deflate_seconds: nil, integrity_checked_at: at || Time.current,
+      update!(integrity_status: :pending, integrity_reason: nil, integrity_deflate_seconds: nil,
+              integrity_checked_at: at || Time.current,
               **(own_flag ? { flagged_at: nil } : {}))
       events.create!(kind: own_flag ? :unflagged : :commented, visibility: :internal,
                      body: "The fraud decision was reverted on Telescreen. The integrity check is pending again.")
@@ -641,17 +662,27 @@ class Project < ApplicationRecord
   end
 
   def apply_integrity!(passed:)
-    undo_failed_integrity_rejection! if passed
+    undo_failed_integrity_rejection! unless integrity_failed?
+    lower_outdated_integrity_flag!
 
     if integrity_deduction_pending?
-      withhold_reward!(reason: "Telescreen proposed removing #{hours(integrity_deflate_seconds)}h.")
+      withhold_reward!(reason: deduction_hours_missing? ? "Telescreen proposed a deduction without giving the hours." :
+                                 "Telescreen proposed removing #{hours(integrity_deflate_seconds)}h.")
       flag_for_deduction! if submitted? || approved?
+    elsif integrity_could_not_review?
+      withhold_reward!(reason: "An organizer rejected this project on Telescreen after fraud reviewers couldn't review it.")
+      if submitted? || approved?
+        user.hold_open_orders!(ShopOrder::UNREVIEWED_INTEGRITY)
+        flag_for_could_not_review!
+      end
     elsif passed
       release_reward! || ((submitted? || approved?) && Notices.integrity_passed(self))
     else
       ReviewPayout.void_for!(self, reason: "The fraud check failed.")
       # The rejection message covers the held orders too.
       orders_held = user.hold_open_orders!(ShopOrder::FAILED_INTEGRITY, announce: !permanently_rejectable?)
+      orders_held += user.shop_orders.on_hold.where(hold_reason: ShopOrder::UNREVIEWED_INTEGRITY)
+                         .update_all(hold_reason: ShopOrder::FAILED_INTEGRITY, updated_at: Time.current)
       reason = [ FAILED_INTEGRITY_REASON, (ORDERS_HELD_NOTE if orders_held.positive?) ].compact.join(" ")
       return if reject_permanently!(actor: nil, reason: reason)
 
@@ -659,9 +690,10 @@ class Project < ApplicationRecord
       withhold_reward!(reason: "The integrity check did not pass after the reward was paid.")
       flag_for_failed_integrity!
     end
+    user.release_unreviewed_integrity_holds! if passed
   end
 
-  # Members read this, so it never includes Telescreen's reason or trust score.
+  # Members read this, so it never includes Telescreen's reason.
   FAILED_INTEGRITY_REASON = "The project didn't pass its fraud check."
   ORDERS_HELD_NOTE = "Your open shop orders are on hold."
 
@@ -686,17 +718,25 @@ class Project < ApplicationRecord
     # Approving the deduction at the full hours releases it instead, so the status and the flag are settled too.
     return false unless awaiting_release? && !integrity_deduction_pending?
 
-    release_reward!(override_by: actor) do
+    released = release_reward!(override_by: actor) do
       events.create!(actor: actor, kind: :commented, visibility: :internal,
                      body: "Reward released by hand: #{reason}")
+      unflag!(actor: actor, body: "The payout was released by hand.") if flagged_with?(COULD_NOT_REVIEW_FLAG)
       AdminAction.record(actor: actor, target: self, action: "project.release",
                          changes: { "reason" => reason, "integrity_status" => integrity_status })
     end
+    user.release_unreviewed_integrity_holds!(actor: actor) if released
+    released
   end
 
   # Airtable::YswsRow matches stored corrections on this text, so changing it stops earlier deductions being recognized.
   DEDUCTION_REASON = "Fraud review deduction approved."
   DEDUCTION_FLAG = "deduction"
+  COULD_NOT_REVIEW_FLAG = "could_not_review"
+  APPROVED_ELSEWHERE_FLAG = "approved_elsewhere"
+  SUBMITTED_ELSEWHERE_FLAG = "submitted_to_other_programs"
+
+  def deduction_hours_missing? = integrity_deduction_pending? && integrity_deflate_seconds.to_i.zero?
 
   def deduction_approvable? = integrity_deduction_pending? && awaiting_release? && !deleted?
 
@@ -746,7 +786,7 @@ class Project < ApplicationRecord
         next "The hours couldn't be corrected."
       end
 
-      own_flag = deduction_flagged?
+      own_flag = flagged_with?(DEDUCTION_FLAG)
       self.bypass_submission_lock = true
       update!(integrity_status: :passed, **(own_flag ? { flagged_at: nil } : {}))
       events.create!(actor: actor, kind: own_flag ? :unflagged : :commented, visibility: :internal,
@@ -973,6 +1013,48 @@ class Project < ApplicationRecord
 
   def retaggable_by?(user) = !flagged? || !!user&.admin?
 
+  # The events that explain each project's flag, by project id, loaded together for a list.
+  def self.flag_reasons(projects)
+    flagged = projects.select(&:flagged?)
+    notes = ProjectEvent.internal.where(project_id: flagged.map(&:id))
+    notes = notes.flagged.or(notes.commented.where(actor_id: nil)).includes(:actor).order(:id).group_by(&:project_id)
+    flagged.to_h { |project| [ project.id, project.flag_reasons_in(notes.fetch(project.id, [])) ] }
+  end
+
+  def flag_reasons = self.class.flag_reasons([ self ]).fetch(id, [])
+
+  # The newest note of each kind, so a corrected fraud result replaces the one before it.
+  def flag_reasons_in(notes)
+    flag = notes.reverse.find(&:flagged?)
+    notes.select { |note| note == flag || explains_flag?(note, flag) }
+         .reverse.uniq { |note| flag_kind(note) || note.id }.reverse
+  end
+
+  def flag_reason_outdated?(note)
+    note.created_at < shipped_at || (note.unsent_integrity_check? && !integrity_unchecked?)
+  end
+
+  # A project that was already flagged gets a comment instead of a second flag.
+  private def explains_flag?(note, flag)
+    kind = flag_kind(note)
+    return false if kind.nil? || flag_reason_outdated?(note)
+    return true if kind == :unsent
+    return false unless flag && note.commented? && note.id > flag.id
+
+    case kind
+    when DEDUCTION_FLAG then integrity_deduction_pending?
+    when COULD_NOT_REVIEW_FLAG then integrity_could_not_review?
+    else true
+    end
+  end
+
+  private def flag_kind(note)
+    return :unsent if note.unsent_integrity_check?
+
+    [ DEDUCTION_FLAG, COULD_NOT_REVIEW_FLAG, APPROVED_ELSEWHERE_FLAG, SUBMITTED_ELSEWHERE_FLAG ]
+      .find { |detail| note.details&.dig(detail) }
+  end
+
   def flag!(actor:, body:, details: nil)
     event = ProjectEvent.new(project: self, actor: actor, kind: :flagged,
                              visibility: :internal, body: body, details: details)
@@ -986,6 +1068,50 @@ class Project < ApplicationRecord
     end
 
     true
+  end
+
+  # Runs on shipping and when the reviewer-only checks finish, since either can come last. Once per ship, so a
+  # flag an admin cleared stays cleared.
+  def flag_approved_elsewhere!(check_run)
+    result = check_run.reload.result_list.find { |row| row.key == "approved_elsewhere_since_start" && row.failed? }
+    return false if result.nil?
+
+    with_lock do
+      next false unless decidable? && check_run.matches?(self)
+      next false if events.where(created_at: shipped_at..).exists?([ "details->>? = 'true'", APPROVED_ELSEWHERE_FLAG ])
+
+      flag_or_comment!(result.message.truncate(ProjectEvent::MAX_BODY_LENGTH), APPROVED_ELSEWHERE_FLAG)
+      true
+    end
+  end
+
+  # Once per program and ship, so a flag an admin cleared only comes back for another program. The body lists every
+  # program because flag_reasons shows only the newest note.
+  def flag_submitted_elsewhere!(fraud_id, submissions)
+    start = user.counting_start_on
+    submissions = submissions.select { |submission| submission.submitted_on >= start } if start
+    return false if submissions.empty?
+
+    with_lock do
+      next false unless decidable? && fraud_project_id == fraud_id
+
+      programs = submissions.map(&:program)
+      next false if (programs - programs_noted_this_ship).empty?
+
+      list = submissions.map { |submission| "#{submission.program} on #{submission.submitted_on}" }.to_sentence
+      body = "Telescreen shows that this repository was also submitted to #{list}."
+      flag_or_comment!(body.truncate(ProjectEvent::MAX_BODY_LENGTH), SUBMITTED_ELSEWHERE_FLAG, "programs" => programs)
+      true
+    end
+  end
+
+  # A comment beside a fraud flag stops counting once that flag is lowered automatically, since no admin acted on it.
+  private def programs_noted_this_ship
+    this_ship = events.where(created_at: shipped_at..)
+    lowered_id = this_ship.where(kind: :unflagged, actor_id: nil).maximum(:id).to_i
+    this_ship.where("details->>? = 'true'", SUBMITTED_ELSEWHERE_FLAG)
+             .reject { |note| note.commented? && note.id < lowered_id }
+             .flat_map { |note| note.details["programs"] }
   end
 
   def unflag!(actor:, body:)
@@ -1289,23 +1415,44 @@ class Project < ApplicationRecord
     return if flagged? || permanently_rejected?
 
     # The reason is left out: reviewers read flag events, and it can hold internal fraud notes.
-    body = [ "The integrity check did not pass.",
-             ("Trust score #{integrity_trust_score}." if integrity_trust_score) ].compact.join(" ")
-
-    flag!(actor: nil, body: body)
+    flag!(actor: nil, body: "The integrity check did not pass.")
   end
 
-  # A project already flagged for something else keeps that flag; the deduction is noted beside it.
   def flag_for_deduction!
-    body = "Fraud review proposed removing #{hours(integrity_deflate_seconds)} hours. " \
-           "An admin must approve the deduction before the payout goes out."
-    return events.create!(kind: :commented, visibility: :internal, body: body) if flagged?
-
-    flag!(actor: nil, body: body, details: { DEDUCTION_FLAG => true })
+    body = if deduction_hours_missing?
+      "Fraud review passed this project with a deduction but didn't give the hours to deduct. " \
+        "An admin must enter the approved hours before the payout goes out."
+    else
+      "Fraud review proposed removing #{hours(integrity_deflate_seconds)} hours. " \
+        "An admin must approve the deduction before the payout goes out."
+    end
+    flag_or_comment!(body, DEDUCTION_FLAG)
   end
 
-  def deduction_flagged?
-    flagged? && !!events.where(kind: :flagged).order(:id).last&.details&.dig(DEDUCTION_FLAG)
+  def flag_for_could_not_review!
+    flag_or_comment!("Fraud reviewers couldn't review this project, which isn't a fraud finding. " \
+                     "An organizer then rejected it on Telescreen. " \
+                     "An admin must release the payout by hand or reject the project.", COULD_NOT_REVIEW_FLAG)
+  end
+
+  # A project already flagged for something else keeps that flag; the outcome is noted beside it.
+  def flag_or_comment!(body, detail, extra = {})
+    details = { detail => true, **extra }
+    return events.create!(kind: :commented, visibility: :internal, body: body, details: details) if flagged?
+
+    flag!(actor: nil, body: body, details: details)
+  end
+
+  def lower_outdated_integrity_flag!
+    outdated = (flagged_with?(DEDUCTION_FLAG) && !integrity_deduction_pending?) ||
+               (flagged_with?(COULD_NOT_REVIEW_FLAG) && !integrity_could_not_review?)
+    unflag!(actor: nil, body: "The fraud result changed on Telescreen.") if outdated
+  end
+
+  def integrity_flagged? = flagged_with?(DEDUCTION_FLAG) || flagged_with?(COULD_NOT_REVIEW_FLAG)
+
+  def flagged_with?(detail)
+    flagged? && !!events.where(kind: :flagged).order(:id).last&.details&.dig(detail)
   end
 
   def capture_link_names
@@ -1368,8 +1515,7 @@ class Project < ApplicationRecord
   def owner_must_not_have_aged_out
     return if user.nil? || user.can_start_projects?
 
-    errors.add(:base, "You're over 18, so you can't start new projects. " \
-                      "You can still finish and ship what you've started.")
+    errors.add(:base, user.aged_out_message)
   end
 
   def submissions_must_be_unlocked

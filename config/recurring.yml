@@ -15,6 +15,10 @@ production:
   sync_coding_days:
     class: CodingDaysSyncJob
     schedule: every hour at minute 40
+  # Hourly because another program can receive a project after Voyage does.
+  sweep_submitted_elsewhere:
+    class: SubmittedElsewhereSweepJob
+    schedule: every hour at minute 55
   sweep_win_back:
     class: WinBackSweepJob
     schedule: "0 16 * * * UTC"

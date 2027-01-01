@@ -83,10 +83,14 @@ module Fraud
     # The reward stays held while unchecked, so an admin has to look before anything is paid.
     def hold(reason)
       skip(reason)
-      return nil if project.flagged? || !project.integrity_unchecked?
+      return nil unless project.integrity_unchecked?
 
-      project.flag!(actor: nil, body: "The integrity check could not be sent: #{reason}. " \
-                                      "Check it by hand, then release the reward or revert.")
+      body = "#{ProjectEvent::UNSENT_INTEGRITY_CHECK}: #{reason}. Check it by hand, then release the reward or revert."
+      if !project.flagged?
+        project.flag!(actor: nil, body: body)
+      elsif project.events.where(kind: %i[flagged commented], body: body, created_at: project.shipped_at..).none?
+        project.events.create!(kind: :commented, visibility: :internal, body: body)
+      end
       nil
     end
   end

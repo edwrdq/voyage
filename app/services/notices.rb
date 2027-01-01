@@ -35,7 +35,7 @@ module Notices
         user: project.user, category: :verdict, template: :verdict,
         path: routes.project_path(project, anchor: anchor),
         project: project, approved: approved, held: approved && project.integrity_blocking?,
-        check_failed: project.integrity_failed?, hours: hours, coins: coins, gems: gems,
+        check_failed: project.integrity_rejected?, hours: hours, coins: coins, gems: gems,
         reason: reason, extra: extra, devlogs: approved ? answered_devlogs(project) : []
       )
     end

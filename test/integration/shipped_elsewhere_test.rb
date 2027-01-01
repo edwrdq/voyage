@@ -129,7 +129,138 @@ class ShippedElsewhereTest < ActionDispatch::IntegrationTest
     assert_match(/15 of this member's 30/, result.message)
   end
 
+  test "a ship approved by another program since the start date is flagged for an admin when the checks finish first" do
+    project = project_approved_elsewhere(on: "2026-12-09")
+    run = ProjectCheckRun.start!(project)
+    perform_project_checks
+    assert_not project.reload.flagged?, "flagged before it was shipped"
+
+    project.ship!(actor: project.user, check_run: run.reload)
+    assert_flagged_once(project)
+
+    reviewer = create_reviewer
+    sign_in_as reviewer
+    post review_project_decision_path(project), params: {
+      review_decision: { verdict: "approve", message: "Nice.", justification: "Checked." }
+    }
+    assert project.reload.submitted?
+
+    sign_in_as create_user(admin: true)
+    get review_root_path(list: "flagged")
+    assert_select "[data-list=flagged] h3", text: project.title
+    get review_project_path(project)
+    assert_match(/Battletown approved this repository on 2026-12-09/, CGI.unescapeHTML(response.body))
+    save_artifact("approved_elsewhere_flagged")
+  end
+
+  test "a ship made while the checks still run is flagged when they finish, and only once" do
+    project = project_approved_elsewhere(on: "2026-12-20")
+    run = ProjectCheckRun.start!(project)
+    perform_enqueued_jobs(only: ProjectCheckJob)
+    project.ship!(actor: project.user, check_run: run.reload)
+    assert_not project.reload.flagged?
+
+    perform_enqueued_jobs(only: ReviewerCheckJob)
+    assert_flagged_once(project)
+
+    project.unflag!(actor: create_user(admin: true), body: "Different hours.")
+    rerun_checks(project)
+    assert_not project.reload.flagged?, "flagged again after an admin cleared it"
+  end
+
+  test "a ship already flagged for something else keeps that flag and gets one comment" do
+    project = project_approved_elsewhere(on: "2026-12-20")
+    project.ship!(actor: project.user)
+    project.flag!(actor: create_reviewer, body: "Padded commits.")
+    2.times { rerun_checks(project) }
+
+    assert_equal [ "Padded commits." ], project.events.where(kind: :flagged).pluck(:body)
+    assert_equal 1, project.events.where(kind: :commented).where("body LIKE '%Battletown%'").count
+  end
+
+  test "a match from before the start date, without a date or with only the same demo link isn't flagged" do
+    project = project_approved_elsewhere(on: "2026-12-08")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+    assert_not project.reload.flagged?
+
+    stub_ships_lookup("https://github.com/#{REPO}", [ ship(approved_at: nil) ])
+    rerun_checks(project)
+    assert_not project.reload.flagged?
+
+    stub_ships_lookup("https://github.com/#{REPO}", [])
+    stub_github_repo("maker/other", readme: README, paths: %w[src/main.py], id: 200)
+    stub_ships_list([ ship(code_url: "https://github.com/maker/other", demo_url: "https://a-thing.example") ],
+                    github_username: "maker")
+    rerun_checks(project)
+    assert_not project.reload.flagged?
+  end
+
+  test "a flagged reship goes back to an admin who rejected it but not to a reviewer" do
+    { create_user(admin: true) => true, create_reviewer => false }.each do |rejecter, handed_back|
+      project = project_approved_elsewhere(on: "2026-12-20")
+      project.ship!(actor: project.user)
+      project.reject!(reviewer: rejecter, reason: "Fix the README.")
+      run = ProjectCheckRun.start!(project)
+      perform_project_checks
+
+      assert project.reload.ship!(actor: project.user, check_run: run.reload)
+      assert project.reload.flagged?
+      assert_equal handed_back, project.claimed_by_id == rejecter.id
+    end
+  end
+
+  test "a reship without a match drops the flag from the last ship" do
+    project = project_approved_elsewhere(on: "2026-12-20")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+    assert project.reload.flagged?
+    project.reject!(reviewer: create_user(admin: true), reason: "Use your own repository.")
+
+    stub_ships_lookup("https://github.com/#{REPO}", [])
+    run = ProjectCheckRun.start!(project)
+    perform_project_checks
+    assert project.reload.ship!(actor: project.user, check_run: run.reload)
+    assert_not project.reload.flagged?
+  end
+
+  test "a flagged ship still records that its integrity check couldn't be sent" do
+    project = project_approved_elsewhere(on: "2026-12-20")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+    2.times { Fraud::Submitter.new(project.reload).send(:hold, "Telescreen could not be reached") }
+
+    assert_flagged_once(project)
+    assert_equal 1, project.events.where(kind: :commented).where("body LIKE 'The integrity check could not be sent%'").count
+  end
+
+  test "an approval with an impossible date is still reported but not flagged" do
+    project = project_approved_elsewhere(on: "2026-02-31")
+    project.ship!(actor: project.user)
+    rerun_checks(project)
+
+    assert_not project.reload.flagged?
+    assert ProjectCheckRun.where(project: project).last.result_list.find { |row| row.key == "shipped_elsewhere" }.failed?
+  end
+
   private
+
+  def project_approved_elsewhere(on:)
+    Setting.current.update!(default_hackatime_start_on: Date.new(2026, 12, 9))
+    stub_ships_lookup("https://github.com/#{REPO}", [ ship(approved_at: "#{on}T00:00:00Z") ])
+    project_with(repo_url: "https://github.com/#{REPO}")
+  end
+
+  def rerun_checks(project)
+    ProjectCheckRun.start!(project)
+    perform_enqueued_jobs(only: ProjectCheckJob)
+    perform_enqueued_jobs(only: ReviewerCheckJob)
+  end
+
+  def assert_flagged_once(project)
+    assert project.reload.flagged?
+    assert_equal 1, project.events.where(kind: :flagged).count
+  end
 
   def project_with(repo_url: "https://github.com/#{REPO}", user: create_user)
     create_project(user: user, checks_passed: false, repo_url: repo_url, demo_url: "https://a-thing.example/")

@@ -126,7 +126,7 @@ class NextStep
     return if user.can_start_projects?
 
     Step.new(kind: :aged_out, label: "Your inventory", href: inventory_path,
-             body: "You can't start new projects because you're over 18. You can finish what you started and spend your coins.")
+             body: user.aged_out_message)
   end
 
   def in_review

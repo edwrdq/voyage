@@ -1,7 +1,11 @@
 <%# locals: (project:) %>
 <%= render Ui::PanelComponent.new(title: "Hours deduction", accent: :gold) do %>
   <p class="text-sm text-ink-700">
-    Fraud review proposed removing <%= project.hours(project.integrity_deflate_seconds) %> hours.
+    <% if project.deduction_hours_missing? %>
+      Fraud review passed this project with a deduction but didn't give the hours to deduct.
+    <% else %>
+      Fraud review proposed removing <%= project.hours(project.integrity_deflate_seconds) %> hours.
+    <% end %>
     <% unless project.deduction_approvable? %>
       It can be approved once the ship is approved.
     <% end %>
@@ -10,8 +14,9 @@
     <%= form_with url: review_project_deduction_path(project), method: :post, scope: :deduction, class: "mt-3 space-y-3",
           data: { turbo_confirm: "Approve this deduction and release the payout?" } do |form| %>
       <%= render Ui::FieldComponent.new(form: form, name: :hours, as: :number_field, required: true,
-            label: "Approved hours", value: project.hours(project.proposed_deduction_seconds), min: 0, step: 0.01,
-            max: round.approved_hours, hint: "Currently #{round.approved_hours} for this ship.") %>
+            label: "Approved hours",
+            value: (project.hours(project.proposed_deduction_seconds) unless project.deduction_hours_missing?),
+            min: 0, step: 0.01, max: round.approved_hours, hint: "Currently #{round.approved_hours} for this ship.") %>
       <%= render Ui::ButtonComponent.new(:primary, type: :submit, label: "Approve") %>
     <% end %>
   <% end %>

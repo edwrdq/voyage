@@ -77,17 +77,33 @@
   <% end %>
 <% end %>
 
-<% if @unanswered_comments.any? %>
-  <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4", padded: true) do %>
-    <ul class="space-y-3">
-      <% @unanswered_comments.each do |comment| %>
-        <li class="break-words text-sm">
-          <%= link_to comment.project.title, review_project_path(comment.project, anchor: dom_id(comment)), class: "link" %>
-          <span class="text-ink-500">· <%= comment.author.display_name %>: <%= comment.body.truncate(120) %> ·
-            <time datetime="<%= comment.created_at.iso8601 %>" title="<%= l comment.created_at, format: :long %>"><%= time_ago_in_words(comment.created_at) %> ago</time></span>
-        </li>
-      <% end %>
-    </ul>
+<%= turbo_frame_tag "unanswered_comments", class: "block" do %>
+  <% if @closed_comment %>
+    <%= turbo_stream.append_all "body", partial: "review_comments/closed_toast",
+          locals: { comment: @closed_comment, frame: "unanswered_comments" } %>
+  <% end %>
+  <% if @unanswered_comments.any? %>
+    <%= render Ui::PanelComponent.new(title: "Unanswered comments", class: "mt-4 outline-none", dense: true, tabindex: -1,
+          autofocus: turbo_frame_request_id.present?, aria: { label: "Unanswered comments" }) do %>
+      <ul class="divide-y divide-ink-200">
+        <% @unanswered_comments.each do |comment| %>
+          <li class="flex items-center justify-between gap-3 text-sm">
+            <div class="min-w-0 break-words py-1.5">
+              <%= link_to comment.project.title, review_project_path(comment.project, anchor: dom_id(comment)),
+                    class: "link", data: { turbo_frame: "_top" } %>
+              <span class="text-ink-500">· <%= comment.author.display_name %>: <%= comment.body.truncate(120) %> ·
+                <time class="whitespace-nowrap" datetime="<%= comment.created_at.iso8601 %>" title="<%= l comment.created_at, format: :long %>"><%= time_ago_in_words(comment.created_at) %> ago</time></span>
+            </div>
+            <% unless comment.author_id == current_user.id %>
+              <%= render Ui::ButtonComponent.new(:ghost, size: :sm, method: :patch, label: "Close",
+                    href: dismiss_review_decision_comment_path(comment.project_event, comment, comments_page: @unanswered_comments.page),
+                    aria: { label: "Close conversation on #{comment.project.title}" }) %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+      <%= render Ui::PagerComponent.new(paged: @unanswered_comments, noun: "comment", label: "Unanswered comment pages") %>
+    <% end %>
   <% end %>
 <% end %>
 
@@ -115,18 +131,24 @@
 
   <%= render "review/projects/queue_summary", summary: @summary if @summary %>
 
-  <% if @mine.present? %>
-    <section class="border-b border-ink-200 p-4" data-section="mine" aria-labelledby="review-mine">
-      <h2 id="review-mine" class="caps-label mb-2">Yours</h2>
+  <% { "mine" => [ "Yours", @mine ], "admin-review" => [ "Waiting on admin review", @admin_review ] }.each do |key, (heading, projects)| %>
+    <% next if projects.blank? || !@projects.first_page? %>
+    <section class="border-b border-ink-200 p-4" data-section="<%= key %>" aria-labelledby="review-<%= key %>">
+      <h2 id="review-<%= key %>" class="caps-label mb-2"><%= heading %></h2>
       <% if gallery %>
-        <%= render "review/projects/cards", projects: @mine, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+        <%= render "review/projects/cards", projects: projects, waiting: waiting, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
       <% else %>
-        <%= render "review/projects/table", projects: @mine, waiting: false, group: @group, reship_ids: @reship_ids %>
+        <%= render "review/projects/table", projects: projects, waiting: false, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
       <% end %>
     </section>
   <% end %>
 
-  <% if @projects.empty? && @mine.blank? %>
+  <% if @admin_review.present? && @projects.any? %>
+    <h2 class="caps-label px-4 pt-4">Others</h2>
+  <% end %>
+  <% if @projects.empty? && @mine.blank? && @admin_review.blank? %>
     <% clear = { "waiting" => "The queue is clear", "flagged" => "Nothing is flagged",
                  "rejected" => "Nothing is rejected", "approved" => "Nothing is approved yet",
                  "reviewed" => "You haven't reviewed anything yet" } %>
@@ -136,7 +158,8 @@
     </div>
   <% elsif @projects.any? && gallery %>
     <div class="p-4" data-section="queue">
-      <%= render "review/projects/cards", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+      <%= render "review/projects/cards", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
     </div>
   <% elsif @projects.any? %>
     <div data-section="queue" <%= tag.attributes(data: { controller: "bulk-select" }) if waiting %>>
@@ -156,7 +179,8 @@
           </span>
         <% end %>
       <% end %>
-      <%= render "review/projects/table", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids %>
+      <%= render "review/projects/table", projects: @projects, waiting: waiting, group: @group, reship_ids: @reship_ids,
+              flag_reasons: @flag_reasons %>
     </div>
   <% end %>
 <% end %>

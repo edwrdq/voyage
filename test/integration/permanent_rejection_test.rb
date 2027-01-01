@@ -102,7 +102,7 @@ class PermanentRejectionTest < ActionDispatch::IntegrationTest
   def post_outcome(status, at:)
     post fraud_webhook_path, params: {
       event: "outcome.set", projectId: "joe-1",
-      outcome: { status: status, trustScore: 2, reason: "Matches a banned account.", reviewedAt: at.iso8601 }
+      outcome: { status: status, reason: "Matches a banned account.", reviewedAt: at.iso8601 }
     }, as: :json
     assert_response :success
     @project.reload

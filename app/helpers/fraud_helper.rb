@@ -34,13 +34,12 @@ module FraudHelper
     "pending" => [ "Pending", :grape ],
     "passed" => [ "Passed", :green ],
     "failed" => [ "Failed", :red ],
-    "deduction_pending" => [ "Deduction pending", :gold ]
+    "deduction_pending" => [ "Deduction pending", :gold ],
+    "could_not_review" => [ "Couldn't review", :gold ]
   }.freeze
 
   def fraud_pill(project)
-    label, tone = FRAUD_PILLS.fetch(project.integrity_status, [ "Fraud report", :neutral ])
-    label = "#{label} (#{project.integrity_trust_score}/10)" if project.integrity_trust_score
-    [ label, tone ]
+    FRAUD_PILLS.fetch(project.integrity_status, [ "Fraud report", :neutral ])
   end
 
   def checks_pill(run)

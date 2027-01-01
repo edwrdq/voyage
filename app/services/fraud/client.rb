@@ -16,6 +16,8 @@ module Fraud
       end
     end
 
+    OtherSubmission = Data.define(:program, :submitted_on)
+
     PROJECTS_PATH = "/api/v1/ysws/projects"
 
     def self.configured? = Rails.application.config.fraud.api_key.present?
@@ -48,6 +50,19 @@ module Fraud
     def delete_project(id, signed_off_by:)
       call(:delete, "#{PROJECTS_PATH}/#{ERB::Util.url_encode(id)}", { signedOffBy: signed_off_by })
       true
+    end
+
+    # Other programs that the same person sent the same repository to. Telescreen leaves out withdrawn submissions.
+    def other_submissions(id)
+      body = call(:get, "#{PROJECTS_PATH}/#{ERB::Util.url_encode(id)}/other-submissions").body
+      rows = body.is_a?(Hash) ? Array(body["submissions"]).grep(Hash) : []
+      rows.filter_map do |row|
+        program = row["program"].to_s.strip.truncate(100).presence
+        submitted_on = Date.iso8601(row["submittedAt"].to_s.first(10))
+        OtherSubmission.new(program: program, submitted_on: submitted_on) if program
+      rescue Date::Error
+        nil
+      end
     end
 
     private

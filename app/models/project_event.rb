@@ -3,6 +3,7 @@
 # An approval is 2 rows (participant-facing word + internal justification), so a reader never has to ask which half they are allowed to see.
 class ProjectEvent < ApplicationRecord
   MAX_BODY_LENGTH = 5_000
+  UNSENT_INTEGRITY_CHECK = "The integrity check could not be sent"
 
   belongs_to :project
   belongs_to :actor, class_name: "User", optional: true
@@ -34,6 +35,10 @@ class ProjectEvent < ApplicationRecord
   enum :visibility, { shared: 0, internal: 1 }, validate: true
 
   scope :shared, -> { where(visibility: :shared) }
+  # Matched on the text, since events recorded before this scope have no marker in `details`.
+  scope :unsent_integrity_checks, lambda {
+    where(kind: %i[flagged commented], actor_id: nil).where("project_events.body LIKE ?", "#{UNSENT_INTEGRITY_CHECK}:%")
+  }
 
   def anchor = "event-#{id}"
   scope :oldest_first, -> { order(:created_at, :id) }
@@ -42,6 +47,10 @@ class ProjectEvent < ApplicationRecord
   validates :body, length: { maximum: MAX_BODY_LENGTH }, allow_blank: true
 
   def readonly? = persisted?
+
+  def unsent_integrity_check?
+    actor_id.nil? && (flagged? || commented?) && body.to_s.start_with?("#{UNSENT_INTEGRITY_CHECK}:")
+  end
 
   def decision? = approved? || rejected?
 

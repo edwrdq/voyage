@@ -57,7 +57,9 @@
 
       <%= render Ui::FieldComponent.new(form: f, name: :aged_out, as: :check_box,
             label: "Aged out",
-            hint: "For somebody who turned 19 during the program. Lets them ship and spend what they already have.") %>
+            hint: "Aged out members can't start projects, but they can spend the coins they have. " \
+                  "Members who are 19 or older and not eligible on Hack Club Auth are aged out even if this is unticked. " \
+                  "Ticking it doesn't unlock shipping.") %>
     </div>
   <% end %>
 
