@@ -8,7 +8,7 @@ module Api
         include Pagination
 
         # These name other members' projects or other programs' records, which is fraud review material.
-        WITHHELD_CHECKS = %w[duplicate_repo shipped_elsewhere].freeze
+        WITHHELD_CHECKS = %w[duplicate_repo shipped_elsewhere approved_elsewhere_since_start].freeze
 
         EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/
 

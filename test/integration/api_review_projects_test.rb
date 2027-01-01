@@ -121,8 +121,8 @@ class ApiReviewProjectsTest < ActionDispatch::IntegrationTest
     record_ship_hours(project.reload, seconds: 7200)
     result = ProjectChecks::Result.new(key: "readme_present", severity: "hard", status: "pass",
                                        message: "Found it.", evidence: [ "300 words" ])
-    other = result.with(key: "duplicate_repo", evidence: [ "#9 Copy (Someone Else)" ])
-    record_check_run(project, results: [ result, other ]).update!(ship_snapshot: project.current_ship_snapshot)
+    withheld = %w[duplicate_repo shipped_elsewhere approved_elsewhere_since_start].map { result.with(key: it) }
+    record_check_run(project, results: [ result, *withheld ]).update!(ship_snapshot: project.current_ship_snapshot)
 
     get "/api/v1/review/projects/#{project.id}", headers: auth
 
